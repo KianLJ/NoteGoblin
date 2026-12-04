@@ -34,9 +34,23 @@ async function subscription(): Promise<PushSubscription | null> {
 }
 
 export async function pushState(): Promise<WebPushState> {
-  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return isIos() && !installed() ? 'add-to-home' : 'unsupported'
+  // On an iPhone, only the Home Screen app can have notifications: a Safari tab reads as "denied", so ask for that first.
+  if (isIos() && !installed()) return 'add-to-home'
+  if (!('serviceWorker' in navigator) || !('PushManager' in window) || !('Notification' in window)) return 'unsupported'
   if (Notification.permission === 'denied') return 'blocked'
   return (await subscription()) ? 'on' : 'off'
+}
+
+/** What this browser reports, for the Notifications page to show when they won't turn on. */
+export function pushDetails(): string {
+  const os = /OS (\d+)_(\d+)/.exec(navigator.userAgent)
+  return [
+    `permission ${'Notification' in window ? Notification.permission : 'none'}`,
+    `installed ${installed() ? 'yes' : 'no'}`,
+    `push ${'PushManager' in window ? 'yes' : 'no'}`,
+    `worker ${'serviceWorker' in navigator ? 'yes' : 'no'}`,
+    os ? `iOS ${os[1]}.${os[2]}` : navigator.platform
+  ].join(' · ')
 }
 
 /** Asks for permission (call it from a tap), subscribes, and tells the relay where to send, and in which time zone. */

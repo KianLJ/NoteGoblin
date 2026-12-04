@@ -11,9 +11,11 @@ describe('SRD spell rolls', () => {
   it('reads saves, attacks, damage and healing from the text', () => {
     expect(fields('Fireball')).toEqual({ saveAbility: 'dex', damage: '(8 + (@slotLevel - 3) * 1)d6', damageType: 'Fire' })
     expect(fields('Fire Bolt')).toEqual({ attackType: 'ranged', damage: '(1 + 1 * ((@level >= 5) + (@level >= 11) + (@level >= 17)))d10', damageType: 'Fire' })
-    expect(fields('Cure Wounds')).toEqual({ healing: '(1 + (@slotLevel - 1) * 1)d8 + @spell.mod' })
+    // SRD 5.2.1: Cure Wounds heals 2d8 (+2d8 a slot level), where 5.1's healed 1d8.
+    expect(fields('Cure Wounds')).toEqual({ healing: '(2 + (@slotLevel - 1) * 2)d8 + @spell.mod' })
     expect(fields('Magic Missile')).toEqual({ damage: '1d4 + 1', damageType: 'Force' })
-    expect(fields('Spiritual Weapon')).toEqual({ attackType: 'melee', damage: '(1 + floor((@slotLevel - 2) / 2) * 1)d8 + @spell.mod', damageType: 'Force' })
+    // SRD 5.2.1: +1d8 for every slot level above 2, where 5.1's was every two.
+    expect(fields('Spiritual Weapon')).toEqual({ attackType: 'melee', damage: '(1 + (@slotLevel - 2) * 1)d8 + @spell.mod', damageType: 'Force' })
     expect(fields('Hold Person')).toEqual({ saveAbility: 'wis' })
     expect(fields('Heal').healing).toBe('70')
   })

@@ -1,7 +1,8 @@
 // The SRD (D&D's free/open ruleset) spell and equipment compendium — bundled
 // locally as static JSON so it works fully offline, transformed from the
-// open 5e-database project (github.com/5e-bits/5e-database, OGL-licensed
-// SRD content) into a shape this app actually uses. Deliberately SRD-only:
+// open 5e-database project (github.com/5e-bits/5e-database; spells and magic
+// items are SRD 5.2.1, CC-BY-4.0, brought in by scripts/srd-import.mjs) into a
+// shape this app actually uses. Deliberately SRD-only:
 // full spell/item text from other books (PHB, Xanathar's, DMG magic items)
 // is copyrighted and isn't reproduced here — custom entries stay available
 // everywhere this compendium is used, for anything outside SRD scope.

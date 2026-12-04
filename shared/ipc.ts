@@ -288,6 +288,8 @@ export interface AppApi {
     /** Asks for permission, so call it from a tap. */
     turnOn: () => Promise<WebPushState>
     turnOff: () => Promise<WebPushState>
+    /** What this browser reports, in a line, for sorting out why notifications won't turn on. */
+    details: () => string
   }
   updates: {
     getStatus: () => Promise<UpdateStatus>

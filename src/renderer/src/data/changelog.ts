@@ -7,6 +7,17 @@ export interface ChangelogEntry {
 /** Newest first. Add a new entry here whenever package.json's version is bumped — VersionBadge/Changelog render straight from this list, so a future release just means a new entry at the top. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.19.0',
+    title: 'The 2024 rules for spells, monsters and magic items',
+    highlights: [
+      'Spells, monsters and magic items now follow the SRD 5.2.1 (the 2024 rules), like classes, species and feats already did: Cure Wounds heals 2d8, the goblin is a Goblin Warrior, and 20 new spells join, Sorcerous Burst and Starry Wisp among them',
+      'Monster statblocks gain Bonus Actions, an Initiative line and their resistances; their attacks and damage still roll with a click',
+      'Your saved encounters, characters and magic items keep working: a renamed spell, monster or item takes over from the old one, and the few the 2024 rules dropped stay, marked “(2014)”',
+      'Fixed players’ hit points not updating on everyone’s initiative tracker when the DM had the Initiative box closed',
+      'Notifications on iPhone: an Ask again button, and a line saying what your phone reports when they won’t turn on'
+    ]
+  },
+  {
     version: '0.18.2',
     title: 'One app on your phone',
     highlights: [

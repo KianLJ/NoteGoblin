@@ -72,6 +72,8 @@ export interface MonsterAttack {
   extraType: string
   /** Anything after the damage ("and the target is grappled (escape DC 13)."). */
   rider: string
+  /** Read from an SRD 5.2.1 statblock ("Melee Attack Roll: +4, reach 5 ft."), so it's written back that way too. */
+  wording2024?: boolean
 }
 
 export interface MonsterSave {
@@ -224,6 +226,10 @@ export function blockText(a: MonsterAnswers, b: MonsterBlock): string {
     const where = r.range === 'melee' ? `reach ${r.reach} ft.` : `range ${r.normal}/${r.long} ft.`
     const extra = r.extraDice.trim() ? ` plus ${averageText(r.extraDice.trim(), 0)} ${r.extraType} damage` : ''
     const rider = r.rider.trim() ? (/^[.,]/.test(r.rider.trim()) ? r.rider.trim() : ` ${r.rider.trim()}`) : '.'
+    if (r.wording2024) {
+      const extra2024 = r.extraDice.trim() ? `, plus ${averageText(r.extraDice.trim(), 0)} ${cap(r.extraType)} damage` : ''
+      return `${r.range === 'melee' ? 'Melee' : 'Ranged'} Attack Roll: ${signed(attackBonus(a, r))}, ${where} Hit: ${averageText(r.dice.trim(), mod(a.scores[r.ability]))} ${cap(r.damageType)} damage${extra2024}${rider === '.' ? '.' : rider}${after}`
+    }
     return `${r.range === 'melee' ? 'Melee' : 'Ranged'} Weapon Attack: ${signed(attackBonus(a, r))} to hit, ${where}, one target. Hit: ${averageText(r.dice.trim(), mod(a.scores[r.ability]))} ${r.damageType} damage${extra}${rider === '.' ? '.' : rider}${after}`
   }
   const rider = r.rider.trim() ? ` ${r.rider.trim()}` : ''
@@ -294,6 +300,13 @@ const int = (v: unknown, fallback: number): number => {
 }
 
 const ATTACK_RE = /^(Melee|Ranged) Weapon Attack: [+-]\d+ to hit, (?:reach (\d+) ft\.|range (\d+)\/(\d+) ft\.), one target\. Hit: \d+ \((\d+d\d+)(?: [+-] \d+)?\) (\w+) damage(?: plus \d+ \((\d+d\d+)\) (\w+) damage)?(.*)$/s
+/** SRD 5.2.1's attack line ("Melee Attack Roll: +4, reach 5 ft. Hit: 5 (1d6 + 2) Slashing damage, plus…") in SRD 5.1's words, which the form writes. */
+function as2014Attack(desc: string): string {
+  return desc
+    .replace(/^(Melee|Ranged) Attack Roll: ([+-]\d+), (reach \d+ ft\.|range \d+\/\d+ ft\.) Hit:/, '$1 Weapon Attack: $2 to hit, $3, one target. Hit:')
+    .replace(/\b(Acid|Bludgeoning|Cold|Fire|Force|Lightning|Necrotic|Piercing|Poison|Psychic|Radiant|Slashing|Thunder) damage/g, (m) => m.toLowerCase())
+    .replace(/ damage, plus /, ' damage plus ')
+}
 const SAVE_RE = /^(.+?) must make a DC \d+ (Strength|Dexterity|Constitution|Intelligence|Wisdom|Charisma) saving throw, taking \d+ \((\d+d\d+)\) (\w+) damage on a failed save, or (half as much damage|no damage) on a successful one\.(.*)$/s
 
 /** Reads a statblock (a pack monster entry) back into answers. */
@@ -383,7 +396,8 @@ function readBlock(a: MonsterAnswers, rawName: string, desc: string): MonsterBlo
   const name = nm ? nm[1] : rawName
   const usage = nm ? nm[2] : ''
   // Statblocks from before inline rolls (and the SRD's) have plain dice — read and compare without them.
-  const atk = ATTACK_RE.exec(plainDice(desc))
+  const attackText = as2014Attack(plainDice(desc))
+  const atk = ATTACK_RE.exec(attackText)
   if (atk) {
     const ranged = atk[1] === 'Ranged'
     const roll: MonsterAttack = {
@@ -397,7 +411,8 @@ function readBlock(a: MonsterAnswers, rawName: string, desc: string): MonsterBlo
       damageType: atk[6],
       extraDice: atk[7] ?? '',
       extraType: atk[8] ?? 'fire',
-      rider: (atk[9] ?? '').trim() === '.' ? '' : (atk[9] ?? '').trim()
+      rider: (atk[9] ?? '').trim() === '.' ? '' : (atk[9] ?? '').trim(),
+      ...(attackText !== plainDice(desc) ? { wording2024: true } : {})
     }
     // Which ability makes the numbers come out as written (Str, else Dex, else keep the text).
     for (const ability of ['str', 'dex', ...ABILITIES] as Ability[]) {

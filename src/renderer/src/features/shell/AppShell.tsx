@@ -56,6 +56,7 @@ import { CombatView } from '../combat/CombatView'
 import { PlayerCombatView } from '../combat/PlayerCombatView'
 import { useBattleMapSync } from '../combat/useBattleMapSync'
 import { useCombatSheetSync } from '../combat/useCombatSheetSync'
+import { useEncounter } from '../combat/encounterStore'
 import { useTestPlayerSheets } from '../combat/useTestPlayerSheets'
 const Workshop = lazy(() => import('../workshop/Workshop').then((m) => ({ default: m.Workshop })))
 
@@ -349,6 +350,12 @@ export function AppShell({ displayName }: AppShellProps): JSX.Element {
   const combatCharacters = useMemo(() => (testSheets.size ? new Map([...playerCharacters, ...testSheets]) : playerCharacters), [playerCharacters, testSheets])
   // The party's hit points (and AC, darkvision) follow their sheets in the fight, and the DM's damage goes back to them.
   useCombatSheetSync(mode === 'dm' ? combatCharacters : NO_CHARACTERS, mode === 'dm' && !!hostedSessionId)
+  // The fight goes to every player's tracker on every change while hosting, whichever boxes are open: a player's
+  // hit points changed on their sheet land here (above) with the Initiative box closed or minimised too.
+  const [liveEncounter] = useEncounter()
+  useEffect(() => {
+    if (mode === 'dm' && hostedSessionId) void window.goblin.initiative.broadcast(liveEncounter)
+  }, [liveEncounter, mode, hostedSessionId])
 
   // Player: the DM damaged or healed you in the fight — your sheet takes the new hit points.
   const hpTarget = useRef(playerWorkspace)

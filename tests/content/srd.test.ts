@@ -17,7 +17,9 @@ describe('SRD 5.2.1 pack', () => {
     expect(pack.backgrounds).toHaveLength(4)
     // 17 legacy feats, with Magic Initiate as three (Cleric, Druid, Wizard).
     expect(pack.feats).toHaveLength(19)
-    expect(pack.spells).toHaveLength(321)
-    expect(pack.items).toHaveLength(237 + 362)
+    // SRD 5.2.1 (scripts/srd-import.mjs): 339 spells; 237 pieces of equipment and 366 magic items, the variants the
+    // sheet's item effects use and the few 5.2.1 dropped kept.
+    expect(pack.spells).toHaveLength(339)
+    expect(pack.items).toHaveLength(237 + 366)
   })
 })

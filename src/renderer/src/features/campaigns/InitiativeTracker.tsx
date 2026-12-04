@@ -225,9 +225,7 @@ export function InitiativeTracker({
   const lastDismemberPrompt = useLastTruthy(dismemberPrompt)
   const { rendered: dismemberPromptRendered, closing: dismemberPromptClosing } = useMountAnimation(dismemberPrompt !== null)
 
-  useEffect(() => {
-    if (sessionId) void window.goblin.initiative.broadcast(state)
-  }, [state, sessionId])
+  // The fight reaches players from the app shell (AppShell.tsx), not from here: this box isn't always open.
 
   // Each hand-off is taken once. The fight is a shared store, so adding to it re-renders this straight away —
   // before the parent has cleared what it handed over — and without this the same vehicle (or encounter) was

@@ -701,6 +701,9 @@ function SettingsWindow({ initialSection, onClose }: { initialSection: SettingsS
                 </a>
                 .
               </p>
+              <p className="st-legal">
+                Entries marked “(2014)” include material from the System Reference Document 5.1 (“SRD 5.1”) by Wizards of the Coast LLC, also licensed under the Creative Commons Attribution 4.0 International License.
+              </p>
             </div>
           )}
         </div>
@@ -803,9 +806,16 @@ function PushSettings(): JSX.Element {
           {(state === 'on' || state === 'off') && (
             <Switch checked={state === 'on'} onChange={(on) => void flip(on)} label="Notifications on this device" disabled={busy} />
           )}
+          {/* Some phones report "blocked" before ever asking: asking still shows the prompt where it can. */}
+          {state === 'blocked' && (
+            <Button variant="secondary" disabled={busy} onClick={() => void flip(true)}>
+              Ask again
+            </Button>
+          )}
         </div>
       )}
       {error && <p className="st-msg st-msg--bad">{error}</p>}
+      {state && state !== 'on' && <small className="st-hint">This device says: {window.goblin.webPush?.details()}</small>}
     </div>
   )
 }

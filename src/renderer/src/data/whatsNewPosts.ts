@@ -53,6 +53,25 @@ export interface WhatsNewPost {
 /** Newest first. Each version's post shows once you're running that version (it needs a CHANGELOG entry too). */
 export const WHATS_NEW_POSTS: WhatsNewPost[] = [
   {
+    version: '0.19.0',
+    title: 'The 2024 rules for spells, monsters and magic items',
+    intro: 'The Codex catches up with the 2024 rules.',
+    sections: [
+      {
+        heading: 'Spells, monsters and magic items, updated',
+        body: 'Classes, species, backgrounds and feats already followed the SRD 5.2.1. Now spells, monsters and magic items do too. Spells read as they do in the 2024 rules and roll the new dice (Cure Wounds heals 2d8, Spiritual Weapon grows every slot level), and 20 new ones join, from Sorcerous Burst to Summon Dragon. Monsters have the new statblocks, with Bonus Actions, an Initiative line and their resistances, and their attacks still roll with a click.'
+      },
+      {
+        heading: 'Nothing you made breaks',
+        body: 'Some names changed in the 2024 rules: the goblin is a Goblin Warrior, Branding Smite is Shining Smite. Anything you saved keeps working, because the new version simply takes the old one’s place in your encounters, your characters’ spells and your inventory. The handful the 2024 rules dropped, like the Drow and the Orc, are still in the Codex, marked “(2014)”.'
+      },
+      {
+        heading: 'Hit points everyone can see',
+        body: 'When a player changed their hit points on their sheet, the other players’ initiative trackers sometimes didn’t follow, if the DM had the Initiative box closed. Now every change reaches everyone at the table, whatever the DM has open.'
+      }
+    ]
+  },
+  {
     version: '0.18.2',
     title: 'One app on your phone',
     intro: 'The web app is the only NoteGoblin for your phone now.',

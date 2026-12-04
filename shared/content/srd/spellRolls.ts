@@ -23,19 +23,21 @@ const DAMAGE_TYPES = 'acid|bludgeoning|cold|fire|force|lightning|necrotic|pierci
 
 const SAVE_RE = /\b(strength|dexterity|constitution|intelligence|wisdom|charisma) saving throw/i
 const ATTACK_RE = /\b(melee|ranged) spell attack/i
-/** "8d6 fire damage", "1d4 + 1 force damage", "1d8 + your spellcasting ability modifier force damage". */
-const DAMAGE_RE = new RegExp(String.raw`(\d+d\d+(?:\s*\+\s*\d+)?)(\s*\+\s*your spellcasting ability modifier)?\s+(${DAMAGE_TYPES})\s+damage`, 'i')
+/** "8d6 fire damage", "1d4 + 1 force damage", "1d8 + your spellcasting ability modifier force damage" (SRD 5.2.1 says "plus"). */
+const DAMAGE_RE = new RegExp(String.raw`(\d+d\d+(?:\s*\+\s*\d+)?)(\s*(?:\+|plus)\s*your spellcasting ability modifier)?\s+(${DAMAGE_TYPES})\s+damage`, 'i')
 /** "force damage equal to 1d8 + your spellcasting ability modifier" (Spiritual Weapon). */
-const DAMAGE_EQUAL_RE = new RegExp(String.raw`(${DAMAGE_TYPES})\s+damage equal to\s+(\d+d\d+)(\s*\+\s*your spellcasting ability modifier)?`, 'i')
+const DAMAGE_EQUAL_RE = new RegExp(String.raw`(${DAMAGE_TYPES})\s+damage equal to\s+(\d+d\d+)(\s*(?:\+|plus)\s*your spellcasting ability modifier)?`, 'i')
 /** "3d8 damage of the type you chose" (Chromatic Orb): dice with no fixed type. */
 const ANY_TYPE_RE = /(\d+d\d+)\s+damage of the (?:type|chosen type)/i
-const HEAL_DICE_RE = /regains?\s+(?:a number of\s+)?hit points equal to\s+(\d+d\d+)(\s*\+\s*your spellcasting ability modifier)?/i
-const HEAL_FLAT_RE = /regains?\s+(\d+)\s+hit points/i
+const HEAL_DICE_RE = /regains?\s+(?:a number of\s+)?hit points equal to\s+(\d+d\d+)(\s*(?:\+|plus)\s*your spellcasting ability modifier)?/i
+/** "regains 70 hit points" (SRD 5.1), "restoring 70 Hit Points" (SRD 5.2.1). */
+const HEAL_FLAT_RE = /(?:regains?|restoring)\s+(\d+)\s+hit points/i
 /** "…damage increases by 1d6 for each slot level above 3rd" / "for every two slot levels above 2nd" / "for each level above 2nd". */
-const UPCAST_RE = /(damage|healing)[^.]*?increases by (\d+)d(\d+) for (each|every two) (?:spell )?(?:slot )?levels? above (?:the )?(\d+)/i
+const UPCAST_RE = /(damage|healing)[^.]*?increases by (\d+)d(\d+) for (each|every two|every) (?:spell )?(?:slot )?levels? above (?:the )?(\d+)/i
 /** Spells whose SRD text the patterns misread, set by hand (Shatter's upcast sentence is garbled in the source). */
 const OVERRIDES: Record<string, SpellRollFields> = { Shatter: { saveAbility: 'con', damage: '(3 + (@slotLevel - 2) * 1)d8', damageType: 'Thunder' } }
-const CANTRIP_RE = /damage increases by (\d+)d(\d+) when you reach 5th level/i
+/** SRD 5.1 "when you reach 5th level", SRD 5.2.1 "when you reach levels 5 (2d10), 11…". */
+const CANTRIP_RE = /damage increases by (\d+)d(\d+) when you reach (?:5th level|levels? 5)/i
 
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1).toLowerCase()
 const clean = (dice: string): string => dice.replace(/\s+/g, '').replace(/\+/g, ' + ')
