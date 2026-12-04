@@ -66,7 +66,7 @@ export function useSharedCollection({
   setRootLayout: (update: (l: CanvasLayout) => CanvasLayout) => void
   rootNav: CanvasNav
   canvasRef: React.RefObject<CanvasHandle>
-}): { tiles: CanvasItem[]; add: (at: CanvasPoint) => ContextMenuItem | null; open: (at: CanvasPoint) => ContextMenuItem | null; active: SharedCanvas | null } {
+}): { tiles: CanvasItem[]; add: (at: CanvasPoint) => ContextMenuItem | null; open: (at: CanvasPoint) => ContextMenuItem | null; active: SharedCanvas | null; rootNav: CanvasNav } {
   const api = useBoards(campaignId, sessionId, isDm)
   const [openId, setOpenId] = useState<string | null>(null)
   const [vp, setVp] = useState<Viewport>({ x: 40, y: 64, zoom: 1 })
@@ -100,6 +100,13 @@ export function useSharedCollection({
   }, [boardIds, campaignId])
 
   const board = api?.doc.boards.find((b) => b.id === openId) ?? null
+
+  // Everything in a shared collection counts as placed: closed, its notes and stickies stay in it, rather than your
+  // own canvas giving each one a spot (everything not placed anywhere gets one).
+  const inBoards = api?.doc.boards.flatMap((b) => b.nodes.map((n) => n.id)) ?? []
+  const inBoardsKey = inBoards.join(',')
+  const allPlaced = useMemo(() => (inBoards.length ? new Set([...rootNav.placed, ...inBoards]) : rootNav.placed), [rootNav.placed, inBoardsKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  const outerNav = useMemo(() => (allPlaced === rootNav.placed ? rootNav : { ...rootNav, placed: allPlaced }), [rootNav, allPlaced])
   // Deleted while you were in it (or you left the table): back out to your own canvas.
   useEffect(() => {
     if (openId && api && !board) setOpenId(null)
@@ -198,7 +205,7 @@ export function useSharedCollection({
       path: [SHARED_ID + board.id],
       names: [{ id: SHARED_ID + board.id, name: board.name }],
       root: layout,
-      placed: new Set([...rootNav.placed, ...board.nodes.map((n) => n.id)]),
+      placed: allPlaced,
       enterPath: () => {},
       update: (_path, change) => setLayout(change),
       enter: () => {},
@@ -238,7 +245,8 @@ export function useSharedCollection({
         submenu: closed.map((b) => ({ label: b.name, onSelect: () => canvasRef.current?.openAt(BOARD_PREFIX + b.id, DYNAMIC_SIZE.board, at) }))
       }
     },
-    active
+    active,
+    rootNav: outerNav
   }
 }
 

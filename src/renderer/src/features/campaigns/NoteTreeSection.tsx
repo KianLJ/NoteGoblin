@@ -124,6 +124,15 @@ interface NoteTreeSectionProps {
   onMoveFolder: (folderId: string, parentFolderId: string | null, visibility: 'dm' | 'shared' | 'private') => void
   onPasteNote: (sourceNoteId: string, targetFolderId: string | null, targetVisibility: 'dm' | 'shared' | 'private') => void
   onPasteFolder: (sourceFolderId: string, targetParentId: string | null, targetVisibility: 'dm' | 'shared' | 'private') => void
+  /** Markdown/text files dropped in from outside the app: each becomes a note in the folder dropped on. */
+  onImportNote?: (title: string, bodyMarkdown: string, folderId: string | null) => Promise<unknown>
+}
+
+const IMPORTABLE = /\.(md|markdown|txt)$/i
+
+/** Files dragged in from the computer (not a note or folder dragged within the app). */
+function hasFiles(e: ReactDragEvent): boolean {
+  return e.dataTransfer.types.includes('Files')
 }
 
 function loadCollapsed(key: string): Set<string> {
@@ -169,7 +178,8 @@ export function NoteTreeSection({
   onMoveNote,
   onMoveFolder,
   onPasteNote,
-  onPasteFolder
+  onPasteFolder,
+  onImportNote
 }: NoteTreeSectionProps): JSX.Element {
   const collapsedStorageKey = `gb-tree-collapsed:${storageKey}`
   const [sortMode, setSortMode] = useState<SortMode>('name')
@@ -393,7 +403,10 @@ export function NoteTreeSection({
   }
 
   function handleDragStart(e: ReactDragEvent, payload: ClipboardItem): void {
-    e.dataTransfer.setData(DRAG_MIME, JSON.stringify(payload))
+    // Grabbing one of several selected rows drags them all.
+    const key = makeKey(payload.kind, payload.id)
+    const items = selected.has(key) && selected.size > 1 ? [...selected].map(parseKey) : [payload]
+    e.dataTransfer.setData(DRAG_MIME, JSON.stringify(items))
     e.dataTransfer.effectAllowed = 'move'
     setDraggingKey(makeKey(payload.kind, payload.id))
   }
@@ -403,20 +416,60 @@ export function NoteTreeSection({
     setDragOverKey(null)
   }
 
-  function readDragPayload(e: ReactDragEvent): ClipboardItem | null {
+  /** Turns dropped .md/.txt files into notes in `folderId`. Returns whether the drop was files (handled here either way). */
+  function importDroppedFiles(e: ReactDragEvent, folderId: string | null): boolean {
+    if (!hasFiles(e)) return false
+    const files = [...e.dataTransfer.files].filter((f) => IMPORTABLE.test(f.name))
+    if (!onImportNote || !files.length) return true
+    void (async () => {
+      // One at a time, so they land in the order dropped.
+      for (const file of files) await onImportNote(file.name.replace(IMPORTABLE, ''), await file.text(), folderId)
+    })()
+    if (folderId) {
+      setCollapsed((prev) => {
+        const next = new Set(prev)
+        next.delete(folderId)
+        return next
+      })
+    }
+    return true
+  }
+
+  /** What was dragged, minus anything inside a folder that's also being dragged (it moves with that folder). */
+  function readDragPayload(e: ReactDragEvent): ClipboardItem[] {
+    let items: ClipboardItem[]
     try {
       const raw = e.dataTransfer.getData(DRAG_MIME)
-      if (!raw) return null
-      return JSON.parse(raw) as ClipboardItem
+      if (!raw) return []
+      items = JSON.parse(raw) as ClipboardItem[]
     } catch {
-      return null
+      return []
+    }
+    const draggedFolders = items.filter((i) => i.kind === 'folder').map((i) => i.id)
+    const insideDragged = (folderId: string | null): boolean =>
+      !!folderId && draggedFolders.some((d) => isSelfOrDescendantFolder(folders, d, folderId))
+    return items.filter((i) =>
+      i.kind === 'note'
+        ? !insideDragged(notes.find((n) => n.id === i.id)?.folderId ?? null)
+        : !insideDragged(folders.find((f) => f.id === i.id)?.parentFolderId ?? null)
+    )
+  }
+
+  /** Moves everything dragged into `folderId` (null: the top), skipping a folder dropped into itself or its own subfolders. */
+  function moveDragged(e: ReactDragEvent, folderId: string | null): void {
+    for (const item of readDragPayload(e)) {
+      // Already there (found in this section, so the same visibility too).
+      const here = item.kind === 'note' ? notes.find((n) => n.id === item.id)?.folderId : folders.find((f) => f.id === item.id)?.parentFolderId
+      if (here !== undefined && (here ?? null) === folderId) continue
+      if (item.kind === 'note') onMoveNote(item.id, folderId, visibility)
+      else if (!folderId || !isSelfOrDescendantFolder(folders, item.id, folderId)) onMoveFolder(item.id, folderId, visibility)
     }
   }
 
   function handleFolderDragOver(e: ReactDragEvent, folder: Folder): void {
     e.preventDefault()
     e.stopPropagation()
-    e.dataTransfer.dropEffect = 'move'
+    e.dataTransfer.dropEffect = hasFiles(e) ? 'copy' : 'move'
     setDragOverKey(`folder:${folder.id}`)
   }
 
@@ -429,19 +482,14 @@ export function NoteTreeSection({
     e.stopPropagation()
     setDragOverKey(null)
     setDraggingKey(null)
-    const payload = readDragPayload(e)
-    if (!payload) return
-    if (payload.kind === 'note') {
-      onMoveNote(payload.id, folder.id, visibility)
-    } else if (payload.id !== folder.id && !isSelfOrDescendantFolder(folders, payload.id, folder.id)) {
-      onMoveFolder(payload.id, folder.id, visibility)
-    }
+    if (importDroppedFiles(e, folder.id)) return
+    moveDragged(e, folder.id)
   }
 
   function handleNoteDragOver(e: ReactDragEvent, note: Note): void {
     e.preventDefault()
     e.stopPropagation()
-    e.dataTransfer.dropEffect = 'move'
+    e.dataTransfer.dropEffect = hasFiles(e) ? 'copy' : 'move'
     setDragOverKey(`note:${note.id}`)
   }
 
@@ -454,21 +502,15 @@ export function NoteTreeSection({
     e.stopPropagation()
     setDragOverKey(null)
     setDraggingKey(null)
-    const payload = readDragPayload(e)
-    if (!payload) return
+    if (importDroppedFiles(e, note.folderId ?? null)) return
     // Dropping directly on a note should behave like dropping into that
     // note's own folder, not eject the dragged item to root.
-    if (payload.kind === 'note') {
-      if (payload.id === note.id) return
-      onMoveNote(payload.id, note.folderId ?? null, visibility)
-    } else if (note.folderId && !isSelfOrDescendantFolder(folders, payload.id, note.folderId)) {
-      onMoveFolder(payload.id, note.folderId, visibility)
-    }
+    moveDragged(e, note.folderId ?? null)
   }
 
   function handleRootDragOver(e: ReactDragEvent): void {
     e.preventDefault()
-    e.dataTransfer.dropEffect = 'move'
+    e.dataTransfer.dropEffect = hasFiles(e) ? 'copy' : 'move'
     setDragOverKey('root')
   }
 
@@ -476,10 +518,8 @@ export function NoteTreeSection({
     e.preventDefault()
     setDragOverKey(null)
     setDraggingKey(null)
-    const payload = readDragPayload(e)
-    if (!payload) return
-    if (payload.kind === 'note') onMoveNote(payload.id, null, visibility)
-    else onMoveFolder(payload.id, null, visibility)
+    if (importDroppedFiles(e, null)) return
+    moveDragged(e, null)
   }
 
   function openBackgroundMenu(e: ReactMouseEvent): void {

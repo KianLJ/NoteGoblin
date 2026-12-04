@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { Campaign, CampaignSnapshot, CharacterSheet, Folder, Note } from '@shared/ipc'
-import type { CharacterSheetData } from '@shared/dnd5e'
+import type { CharacterNote, CharacterNoteFolder, CharacterSheetData } from '@shared/dnd5e'
 import type { SessionDeck } from '@shared/sessionDeck'
 import type { ContentPack } from '@shared/content/schema'
 import { playSfx } from '../audio/soundEffects'
@@ -11,6 +11,35 @@ function sameTab(a: PlayerTabRef, b: PlayerTabRef): boolean {
   return a.kind === b.kind && a.id === b.id
 }
 
+type Visibility = 'dm' | 'shared' | 'private'
+interface PrivateStore {
+  notes: CharacterNote[]
+  folders: CharacterNoteFolder[]
+}
+
+/** Who a private note's author is while your account id isn't known (signed out, no internet): they're always yours. */
+export const OFFLINE_ME = 'me'
+
+const NO_NOTES: CharacterNote[] = []
+const NO_FOLDERS: CharacterNoteFolder[] = []
+
+/** A character's private note, in the shape the note tree and editor take. */
+function asNote(n: CharacterNote, campaignId: string, authorUserId: string): Note {
+  return { ...n, campaignId, authorUserId, authorDisplayName: '', visibility: 'private', editorUserIds: [], sceneDeckId: null }
+}
+
+function asFolder(f: CharacterNoteFolder, campaignId: string, authorUserId: string): Folder {
+  return { ...f, campaignId, authorUserId, authorDisplayName: '', visibility: 'private' }
+}
+
+function toCharacterNote(n: Note): CharacterNote {
+  return { id: n.id, title: n.title, bodyMarkdown: n.bodyMarkdown, folderId: n.folderId, pinned: n.pinned, createdAt: n.createdAt, updatedAt: n.updatedAt }
+}
+
+function toCharacterFolder(f: Folder): CharacterNoteFolder {
+  return { id: f.id, name: f.name, parentFolderId: f.parentFolderId, createdAt: f.createdAt, updatedAt: f.updatedAt }
+}
+
 /**
  * Mirrors useNotesWorkspace's shape but for the player side, where the
  * sidebar mixes two different kinds of "files" — your own characters
@@ -19,9 +48,10 @@ function sameTab(a: PlayerTabRef, b: PlayerTabRef): boolean {
  * Obsidian-style. Also owns campaign discovery/joining for the connected
  * host, since that's what decides which notes are even in scope.
  */
-export function usePlayerWorkspace(sessionId: string | undefined) {
+export function usePlayerWorkspace(sessionId: string | undefined, myUserId: string | null = null) {
   const [characters, setCharacters] = useState<CharacterSheet[] | null>(null)
   const [activeCampaign, setActiveCampaign] = useState<Campaign | null>(null)
+  // What the DM's campaign holds. Private notes live in the character instead (see `privateStore`).
   const [notes, setNotes] = useState<Note[] | null>(null)
   const [folders, setFolders] = useState<Folder[] | null>(null)
   const [sessionDecks, setSessionDecks] = useState<SessionDeck[] | null>(null)
@@ -289,16 +319,108 @@ export function usePlayerWorkspace(sessionId: string | undefined) {
     closeTab({ kind: 'character', id })
   }
 
+  // Private notes: kept in the character you're playing (see privateStore below), the rest in the DM's campaign.
+  // The latest of `characters`, for edits that chain across awaits (a folder pasted note by note).
+  const charactersRef = useRef(characters)
+  charactersRef.current = characters
+  // The private notes last written per character, and that character's updatedAt once the write landed: edits come
+  // faster than a sheet round-trips, so each builds on these instead of a sheet that hasn't caught up yet.
+  const privateRef = useRef(new Map<string, { store: PrivateStore; pending: number; seenAt: string }>())
+
+  /** The character private notes go in: the one open, else the one last open. */
+  function noteCharacter(): CharacterSheet | null {
+    const id = activeTab?.kind === 'character' ? activeTab.id : lastCharacterId
+    return charactersRef.current?.find((c) => c.id === id) ?? null
+  }
+
+  function storeOf(c: CharacterSheet): PrivateStore {
+    const kept = privateRef.current.get(c.id)
+    if (kept && (kept.pending > 0 || c.updatedAt <= kept.seenAt)) return kept.store
+    return { notes: c.privateNotes ?? NO_NOTES, folders: c.privateFolders ?? NO_FOLDERS }
+  }
+
+  /** Writes the playing character's private notes. Works offline: they're yours, not the DM's. */
+  async function writePrivate(update: (store: PrivateStore) => PrivateStore): Promise<boolean> {
+    const c = noteCharacter()
+    if (!c) {
+      setError('Open one of your characters first: private notes are kept with them.')
+      return false
+    }
+    const store = update(storeOf(c))
+    const kept = privateRef.current.get(c.id)
+    privateRef.current.set(c.id, { store, pending: (kept?.pending ?? 0) + 1, seenAt: kept?.seenAt ?? c.updatedAt })
+    const patch = { privateNotes: store.notes, privateFolders: store.folders }
+    setCharacters((prev) => prev?.map((x) => (x.id === c.id ? { ...x, ...patch } : x)) ?? prev)
+    const result = await window.goblin.characters.update(c.id, patch)
+    const now = privateRef.current.get(c.id)!
+    now.pending -= 1
+    if (!result.ok) {
+      setError(result.error)
+      return false
+    }
+    if (now.pending === 0) {
+      now.seenAt = result.data.updatedAt
+      setCharacters((prev) => prev?.map((x) => (x.id === c.id ? result.data : x)) ?? prev)
+    }
+    return true
+  }
+
+  function ownNote(id: string): CharacterNote | undefined {
+    const c = noteCharacter()
+    return c ? storeOf(c).notes.find((n) => n.id === id) : undefined
+  }
+
+  function ownFolder(id: string): CharacterNoteFolder | undefined {
+    const c = noteCharacter()
+    return c ? storeOf(c).folders.find((f) => f.id === id) : undefined
+  }
+
+  /** Private notes still in the DM's campaign (from before they moved into characters) go into the character being played, then leave the campaign. */
+  const movingRef = useRef(false)
+  useEffect(() => {
+    if (isOffline || !activeCampaign || !notes || !folders || movingRef.current || !noteCharacter()) return
+    const oldNotes = notes.filter((n) => n.visibility === 'private' && !n.sceneDeckId)
+    const oldFolders = folders.filter((f) => f.visibility === 'private')
+    if (!oldNotes.length && !oldFolders.length) return
+    const campaignId = activeCampaign.id
+    movingRef.current = true
+    void (async () => {
+      try {
+        const ok = await writePrivate((s) => ({
+          notes: [...s.notes, ...oldNotes.filter((n) => !s.notes.some((x) => x.id === n.id)).map(toCharacterNote)],
+          folders: [...s.folders, ...oldFolders.filter((f) => !s.folders.some((x) => x.id === f.id)).map(toCharacterFolder)]
+        }))
+        if (!ok) return
+        for (const n of oldNotes) await window.goblin.notes.remove(campaignId, n.id, sessionId)
+        for (const f of oldFolders) await window.goblin.folders.remove(campaignId, f.id, sessionId)
+        setNotes((prev) => prev?.filter((n) => !oldNotes.some((o) => o.id === n.id)) ?? prev)
+        setFolders((prev) => prev?.filter((f) => !oldFolders.some((o) => o.id === f.id)) ?? prev)
+      } finally {
+        movingRef.current = false
+      }
+    })()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [notes, folders, characters === null, lastCharacterId, isOffline])
+
   async function createNote(
-    visibility: 'dm' | 'shared' | 'private',
+    visibility: Visibility,
     folderId: string | null = null,
-    title: string = 'Untitled'
+    title: string = 'Untitled',
+    bodyMarkdown: string = '',
+    open: boolean = true
   ): Promise<string | undefined> {
+    if (visibility === 'private') {
+      const now = new Date().toISOString()
+      const note: CharacterNote = { id: crypto.randomUUID(), title, bodyMarkdown, folderId, pinned: false, createdAt: now, updatedAt: now }
+      if (!(await writePrivate((s) => ({ ...s, notes: [note, ...s.notes] })))) return undefined
+      if (open) openTab({ kind: 'note', id: note.id })
+      return note.id
+    }
     if (!activeCampaign || !guardOnline()) return undefined
     setError(null)
     const result = await window.goblin.notes.create(
       activeCampaign.id,
-      { title, bodyMarkdown: '', visibility, folderId },
+      { title, bodyMarkdown, visibility, folderId },
       sessionId
     )
     if (!result.ok) {
@@ -306,7 +428,7 @@ export function usePlayerWorkspace(sessionId: string | undefined) {
       return undefined
     }
     setNotes((prev) => (prev ? [result.data, ...prev] : [result.data]))
-    openTab({ kind: 'note', id: result.data.id })
+    if (open) openTab({ kind: 'note', id: result.data.id })
     return result.data.id
   }
 
@@ -316,11 +438,49 @@ export function usePlayerWorkspace(sessionId: string | undefined) {
       title?: string
       bodyMarkdown?: string
       folderId?: string | null
-      visibility?: 'dm' | 'shared' | 'private'
+      visibility?: Visibility
       editorUserIds?: string[]
       pinned?: boolean
     }
   ): Promise<void> {
+    const own = ownNote(id)
+    if (own && patch.visibility && patch.visibility !== 'private') {
+      // Out of Private Notes: it goes into the DM's campaign (which gives it a new id).
+      if (!activeCampaign || !guardOnline()) return
+      const result = await window.goblin.notes.create(
+        activeCampaign.id,
+        { title: patch.title ?? own.title, bodyMarkdown: patch.bodyMarkdown ?? own.bodyMarkdown, visibility: patch.visibility, folderId: patch.folderId ?? null },
+        sessionId
+      )
+      if (!result.ok) {
+        setError(result.error)
+        return
+      }
+      setNotes((prev) => (prev ? [result.data, ...prev] : [result.data]))
+      await writePrivate((s) => ({ ...s, notes: s.notes.filter((n) => n.id !== id) }))
+      const moved: PlayerTabRef = { kind: 'note', id: result.data.id }
+      setTabs((prev) => prev.map((t) => (t.kind === 'note' && t.id === id ? moved : t)))
+      setActiveTabState((current) => (current?.kind === 'note' && current.id === id ? moved : current))
+      return
+    }
+    if (own) {
+      const { title, bodyMarkdown, folderId, pinned } = patch
+      const changes = { ...(title !== undefined && { title }), ...(bodyMarkdown !== undefined && { bodyMarkdown }), ...(folderId !== undefined && { folderId }), ...(pinned !== undefined && { pinned }) }
+      const now = new Date().toISOString()
+      await writePrivate((s) => ({ ...s, notes: s.notes.map((n) => (n.id === id ? { ...n, ...changes, updatedAt: now } : n)) }))
+      return
+    }
+    const source = notes?.find((n) => n.id === id)
+    if (source && patch.visibility === 'private' && source.visibility !== 'private' && noteCharacter()) {
+      // Into Private Notes: it leaves the DM's campaign for the character (keeping its id, so its tab stays open).
+      if (!activeCampaign || !guardOnline()) return
+      const moved = { ...toCharacterNote(source), ...(patch.folderId !== undefined && { folderId: patch.folderId }), updatedAt: new Date().toISOString() }
+      if (!(await writePrivate((s) => ({ ...s, notes: [moved, ...s.notes] })))) return
+      const removed = await window.goblin.notes.remove(activeCampaign.id, id, sessionId)
+      if (!removed.ok) setError(removed.error)
+      setNotes((prev) => prev?.filter((n) => n.id !== id) ?? prev)
+      return
+    }
     if (!activeCampaign || !guardOnline()) return
     const result = await window.goblin.notes.update(activeCampaign.id, id, patch, sessionId)
     if (!result.ok) {
@@ -331,6 +491,10 @@ export function usePlayerWorkspace(sessionId: string | undefined) {
   }
 
   async function deleteNote(id: string): Promise<void> {
+    if (ownNote(id)) {
+      if (await writePrivate((s) => ({ ...s, notes: s.notes.filter((n) => n.id !== id) }))) closeTab({ kind: 'note', id })
+      return
+    }
     if (!activeCampaign || !guardOnline()) return
     const result = await window.goblin.notes.remove(activeCampaign.id, id, sessionId)
     if (!result.ok) {
@@ -342,10 +506,15 @@ export function usePlayerWorkspace(sessionId: string | undefined) {
   }
 
   async function createFolder(
-    visibility: 'dm' | 'shared' | 'private',
+    visibility: Visibility,
     name: string,
     parentFolderId: string | null = null
   ): Promise<string | undefined> {
+    if (visibility === 'private') {
+      const now = new Date().toISOString()
+      const folder: CharacterNoteFolder = { id: crypto.randomUUID(), name, parentFolderId, createdAt: now, updatedAt: now }
+      return (await writePrivate((s) => ({ ...s, folders: [...s.folders, folder] }))) ? folder.id : undefined
+    }
     if (!activeCampaign || !guardOnline()) return undefined
     setError(null)
     const result = await window.goblin.folders.create(
@@ -362,6 +531,11 @@ export function usePlayerWorkspace(sessionId: string | undefined) {
   }
 
   async function renameFolder(folderId: string, name: string): Promise<void> {
+    if (ownFolder(folderId)) {
+      const now = new Date().toISOString()
+      await writePrivate((s) => ({ ...s, folders: s.folders.map((f) => (f.id === folderId ? { ...f, name, updatedAt: now } : f)) }))
+      return
+    }
     if (!activeCampaign || !guardOnline()) return
     const result = await window.goblin.folders.update(activeCampaign.id, folderId, { name }, sessionId)
     if (!result.ok) {
@@ -374,8 +548,20 @@ export function usePlayerWorkspace(sessionId: string | undefined) {
   async function moveFolder(
     folderId: string,
     parentFolderId: string | null,
-    visibility?: 'dm' | 'shared' | 'private'
+    visibility?: Visibility
   ): Promise<void> {
+    const own = ownFolder(folderId)
+    const dmFolder = folders?.find((f) => f.id === folderId)
+    if ((own && visibility && visibility !== 'private') || (dmFolder && visibility === 'private' && dmFolder.visibility !== 'private' && noteCharacter())) {
+      // shortcut: a whole folder doesn't cross between the campaign and the character; copy-paste does. Upgrade if asked for.
+      setError('Copy and paste a folder to move it between Party and Private Notes.')
+      return
+    }
+    if (own) {
+      const now = new Date().toISOString()
+      await writePrivate((s) => ({ ...s, folders: s.folders.map((f) => (f.id === folderId ? { ...f, parentFolderId, updatedAt: now } : f)) }))
+      return
+    }
     if (!activeCampaign || !guardOnline()) return
     const result = await window.goblin.folders.update(
       activeCampaign.id,
@@ -391,6 +577,14 @@ export function usePlayerWorkspace(sessionId: string | undefined) {
   }
 
   async function deleteFolder(folderId: string): Promise<void> {
+    if (ownFolder(folderId)) {
+      // What was in it moves up to the top, as in the campaign.
+      await writePrivate((s) => ({
+        notes: s.notes.map((n) => (n.folderId === folderId ? { ...n, folderId: null } : n)),
+        folders: s.folders.filter((f) => f.id !== folderId).map((f) => (f.parentFolderId === folderId ? { ...f, parentFolderId: null } : f))
+      }))
+      return
+    }
     if (!activeCampaign || !guardOnline()) return
     const result = await window.goblin.folders.remove(activeCampaign.id, folderId, sessionId)
     if (!result.ok) {
@@ -404,11 +598,17 @@ export function usePlayerWorkspace(sessionId: string | undefined) {
   async function duplicateNote(
     sourceId: string,
     targetFolderId: string | null,
-    targetVisibility: 'dm' | 'shared' | 'private'
+    targetVisibility: Visibility
   ): Promise<void> {
-    if (!activeCampaign || !guardOnline()) return
-    const source = notes?.find((n) => n.id === sourceId)
+    const source = allNotes?.find((n) => n.id === sourceId)
     if (!source) return
+    if (targetVisibility === 'private') {
+      const now = new Date().toISOString()
+      const copy: CharacterNote = { id: crypto.randomUUID(), title: source.title, bodyMarkdown: source.bodyMarkdown, folderId: targetFolderId, pinned: false, createdAt: now, updatedAt: now }
+      await writePrivate((s) => ({ ...s, notes: [copy, ...s.notes] }))
+      return
+    }
+    if (!activeCampaign || !guardOnline()) return
     setError(null)
     const result = await window.goblin.notes.create(
       activeCampaign.id,
@@ -426,11 +626,11 @@ export function usePlayerWorkspace(sessionId: string | undefined) {
   async function duplicateFolder(
     sourceId: string,
     targetParentId: string | null,
-    targetVisibility: 'dm' | 'shared' | 'private'
+    targetVisibility: Visibility
   ): Promise<void> {
-    if (!activeCampaign || !guardOnline()) return
-    const sourceFolders = folders ?? []
-    const sourceNotes = notes ?? []
+    if (targetVisibility !== 'private' && (!activeCampaign || !guardOnline())) return
+    const sourceFolders = allFolders ?? []
+    const sourceNotes = allNotes ?? []
     const source = sourceFolders.find((f) => f.id === sourceId)
     if (!source) return
 
@@ -461,24 +661,35 @@ export function usePlayerWorkspace(sessionId: string | undefined) {
 
   const activeCharacter =
     activeTab?.kind === 'character' ? (characters?.find((c) => c.id === activeTab.id) ?? null) : null
-  const activeNote =
-    activeTab?.kind === 'note' ? (notes?.find((n) => n.id === activeTab.id) ?? null) : null
   // What the table should be told you're playing — falls back to the last
   // character tab you had open (see the effect above) when you're currently
   // on a note tab, instead of announcing "nothing selected."
   const lastActiveCharacter = activeCharacter ?? characters?.find((c) => c.id === lastCharacterId) ?? null
+  // The campaign's notes plus the private ones kept in the character being played.
+  const own = lastActiveCharacter ? storeOf(lastActiveCharacter) : null
+  const ownCampaignId = activeCampaign?.id ?? ''
+  const allNotes = useMemo(
+    () => (own ? [...(notes ?? []), ...own.notes.map((n) => asNote(n, ownCampaignId, myUserId ?? OFFLINE_ME))] : notes),
+    [notes, own?.notes, ownCampaignId, myUserId]
+  )
+  const allFolders = useMemo(
+    () => (own ? [...(folders ?? []), ...own.folders.map((f) => asFolder(f, ownCampaignId, myUserId ?? OFFLINE_ME))] : folders),
+    [folders, own?.folders, ownCampaignId, myUserId]
+  )
+  const activeNote =
+    activeTab?.kind === 'note' ? (allNotes?.find((n) => n.id === activeTab.id) ?? null) : null
 
   const tabItems = tabs.map((ref) =>
     ref.kind === 'character'
       ? { ref, title: characters?.find((c) => c.id === ref.id)?.name ?? '…' }
-      : { ref, title: notes?.find((n) => n.id === ref.id)?.title ?? '…' }
+      : { ref, title: allNotes?.find((n) => n.id === ref.id)?.title ?? '…' }
   )
 
   return {
     characters,
     activeCampaign,
-    notes,
-    folders,
+    notes: allNotes,
+    folders: allFolders,
     sessionDecks,
     campaignPacks,
     error,

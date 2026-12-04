@@ -5,6 +5,7 @@ import { NoteTreeSection, type ClipboardItem, type ClipboardState } from '../cam
 import { renderedScale } from '../../ui/renderedScale'
 import type { Campaign, CampaignSnapshot, Folder, Note } from '@shared/ipc'
 import type { PlayerTabRef } from './usePlayerWorkspace'
+import { OFFLINE_ME } from './usePlayerWorkspace'
 import { XIcon } from '../../ui/icons'
 
 /** Rough "how long ago" for the offline snapshot's "as of" label — doesn't need to be precise, just orient the reader. */
@@ -28,6 +29,8 @@ interface PlayerSidebarProps {
   onSelectNote: (id: string) => void
   onOpenNoteInNewTab: (id: string) => void
   onCreateNote: (visibility: 'shared' | 'private', folderId: string | null) => Promise<string | undefined>
+  /** A .md/.txt file dropped in from the computer, as a note. */
+  onImportNote?: (visibility: 'shared' | 'private', title: string, bodyMarkdown: string, folderId: string | null) => Promise<unknown>
   onCreateFolder: (
     visibility: 'shared' | 'private',
     name: string,
@@ -46,6 +49,8 @@ interface PlayerSidebarProps {
   connectedLabel: string | null
   /** True while browsing a cached snapshot instead of a live campaign — shows an "Offline" badge and hides create/edit affordances (the workspace itself already rejects writes; this just keeps the UI honest about it). */
   isOffline: boolean
+  /** Whether a character is open: private notes are kept in it. */
+  hasCharacter: boolean
   /** The snapshot's timestamp, for the "as of" label — null unless isOffline. */
   offlineSyncedAt: string | null
   /** Every campaign previously cached while connected — offered as a fallback when there's no live campaign to show. */
@@ -68,6 +73,7 @@ export function PlayerSidebar({
   onSelectNote,
   onOpenNoteInNewTab,
   onCreateNote,
+  onImportNote,
   onCreateFolder,
   onRenameNote,
   onTogglePinNote,
@@ -80,6 +86,7 @@ export function PlayerSidebar({
   onPasteFolder,
   connectedLabel,
   isOffline,
+  hasCharacter,
   offlineSyncedAt,
   offlineSnapshots,
   onOpenOfflineCampaign,
@@ -134,6 +141,38 @@ export function PlayerSidebar({
 
   const myNotes = notes ?? []
   const myFolders = folders ?? []
+  // Kept in the character being played, so there even with no campaign open.
+  const privateSection = (
+    <NoteTreeSection
+      key={`${activeCampaign?.id ?? 'character'}:private`}
+      title="Private Notes"
+      headerIcon={<LockIcon />}
+      storageKey={`${activeCampaign?.id ?? 'character'}:private`}
+      visibility="private"
+      fill
+      notes={myNotes.filter((n) => n.visibility === 'private' && !n.sceneDeckId)}
+      folders={myFolders.filter((f) => f.visibility === 'private')}
+      activeId={activeTab?.kind === 'note' ? activeTab.id : null}
+      myUserId={myUserId ?? OFFLINE_ME}
+      onSelectNote={onSelectNote}
+      onOpenNoteInNewTab={onOpenNoteInNewTab}
+      onCreateNote={(folderId) => onCreateNote('private', folderId)}
+      onImportNote={onImportNote && ((title, body, folderId) => onImportNote('private', title, body, folderId))}
+      onCreateFolder={(name, parentFolderId) => onCreateFolder('private', name, parentFolderId)}
+      onRenameNote={onRenameNote}
+      onTogglePinNote={onTogglePinNote}
+      onDeleteNote={onDeleteNote}
+      onRenameFolder={onRenameFolder}
+      onDeleteFolder={onDeleteFolder}
+      onMoveNote={onMoveNote}
+      onMoveFolder={onMoveFolder}
+      onPasteNote={onPasteNote}
+      onPasteFolder={onPasteFolder}
+      clipboard={clipboard}
+      onSetClipboard={(items: ClipboardItem[], mode) => setClipboard({ items, mode })}
+      onClearClipboard={() => setClipboard(null)}
+      />
+  )
 
   return (
       <div
@@ -202,6 +241,7 @@ export function PlayerSidebar({
                 onSelectNote={onSelectNote}
                 onOpenNoteInNewTab={onOpenNoteInNewTab}
                 onCreateNote={(folderId) => onCreateNote('shared', folderId)}
+                onImportNote={onImportNote && ((title, body, folderId) => onImportNote('shared', title, body, folderId))}
                 onCreateFolder={(name, parentFolderId) => onCreateFolder('shared', name, parentFolderId)}
                 onRenameNote={onRenameNote}
                 onTogglePinNote={onTogglePinNote}
@@ -239,34 +279,7 @@ export function PlayerSidebar({
             </div>
 
             <div style={{ flex: 1, minHeight: 0, overflowY: 'auto' }}>
-              <NoteTreeSection
-                key={`${activeCampaign.id}:private`}
-                title="Private Notes"
-                headerIcon={<LockIcon />}
-                storageKey={`${activeCampaign.id}:private`}
-                visibility="private"
-                fill
-                notes={myNotes.filter((n) => n.visibility === 'private' && !n.sceneDeckId)}
-                folders={myFolders.filter((f) => f.visibility === 'private')}
-                activeId={activeTab?.kind === 'note' ? activeTab.id : null}
-                myUserId={myUserId}
-                onSelectNote={onSelectNote}
-                onOpenNoteInNewTab={onOpenNoteInNewTab}
-                onCreateNote={(folderId) => onCreateNote('private', folderId)}
-                onCreateFolder={(name, parentFolderId) => onCreateFolder('private', name, parentFolderId)}
-                onRenameNote={onRenameNote}
-                onTogglePinNote={onTogglePinNote}
-                onDeleteNote={onDeleteNote}
-                onRenameFolder={onRenameFolder}
-                onDeleteFolder={onDeleteFolder}
-                onMoveNote={onMoveNote}
-                onMoveFolder={onMoveFolder}
-                onPasteNote={onPasteNote}
-                onPasteFolder={onPasteFolder}
-                clipboard={clipboard}
-                onSetClipboard={(items: ClipboardItem[], mode) => setClipboard({ items, mode })}
-                onClearClipboard={() => setClipboard(null)}
-              />
+              {privateSection}
             </div>
           </>
         ) : (
@@ -333,6 +346,7 @@ export function PlayerSidebar({
                 </div>
               </Section>
             )}
+            {hasCharacter && <div style={{ minHeight: 240 }}>{privateSection}</div>}
           </div>
         )}
       </div>

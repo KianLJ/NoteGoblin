@@ -1717,6 +1717,34 @@ export interface CharacterSheetData {
   flaws: string
   backstory: string
   notes: string
+  /** The player's Private Notes and their folders: kept with the character (not in the DM's campaign) so they can be written outside a session. Never sent to the table (see withoutPrivateNotes). */
+  privateNotes?: CharacterNote[]
+  privateFolders?: CharacterNoteFolder[]
+}
+
+export interface CharacterNote {
+  id: string
+  title: string
+  bodyMarkdown: string
+  folderId: string | null
+  pinned: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export interface CharacterNoteFolder {
+  id: string
+  name: string
+  parentFolderId: string | null
+  createdAt: string
+  updatedAt: string
+}
+
+/** The sheet as the table may see it: without the player's private notes. */
+export function withoutPrivateNotes<T extends Partial<CharacterSheetData>>(sheet: T): T {
+  if (!('privateNotes' in sheet) && !('privateFolders' in sheet)) return sheet
+  const { privateNotes: _n, privateFolders: _f, ...rest } = sheet
+  return rest as T
 }
 
 export function emptyCharacterSheet(): CharacterSheetData {

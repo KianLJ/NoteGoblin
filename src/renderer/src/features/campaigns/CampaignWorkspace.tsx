@@ -115,7 +115,7 @@ export function CampaignWorkspace({
   const shared = useSharedCollection({ mode: 'dm', campaignId: campaign?.id ?? null, sessionId: null, isDm: true, rootLayout, setRootLayout, rootNav, canvasRef })
   const layout = shared.active?.layout ?? rootLayout
   const setLayout = shared.active?.setLayout ?? setRootLayout
-  const nav = shared.active?.nav ?? rootNav
+  const nav = shared.active?.nav ?? shared.rootNav
   // Shared collections: anyone at the table makes them, and they're on every canvas.
   const knownSheets = useKnownPlayerSheets(campaign?.id ?? null, playerCharacters)
   const entries = useCanvasEntries('dm')
@@ -377,6 +377,7 @@ export function CampaignWorkspace({
           if (id) canvasRef.current?.reveal(`note:${id}`)
           return id
         }}
+        onImportNote={(visibility, title, body, folderId) => createNote(visibility, folderId, title, body, false)}
         onCreateFolder={(visibility, name, parentFolderId) => createFolder(visibility, name, parentFolderId)}
         onRenameNote={(noteId, title) => saveNote(noteId, { title })}
         onTogglePinNote={(noteId, pinned) => saveNote(noteId, { pinned })}

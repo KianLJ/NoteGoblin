@@ -200,6 +200,7 @@ export function ClassicPlayerWorkspaceBody({
           onPasteFolder={duplicateFolder}
           connectedLabel={connectedLabel}
           isOffline={isOffline}
+        hasCharacter={!!lastActiveCharacter}
           offlineSyncedAt={offlineSyncedAt}
           offlineSnapshots={offlineSnapshots}
           onOpenOfflineCampaign={openOfflineCampaign}

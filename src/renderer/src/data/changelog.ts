@@ -7,6 +7,17 @@ export interface ChangelogEntry {
 /** Newest first. Add a new entry here whenever package.json's version is bumped — VersionBadge/Changelog render straight from this list, so a future release just means a new entry at the top. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.19.2',
+    title: 'Your notes, your quests',
+    highlights: [
+      'Private notes now live with your character, so you can write them between sessions, offline too. Ones you already have move over the next time you join the table',
+      'Players can add their own quests to the Quests tab to keep track of: only you see them',
+      'Drag .md or .txt files from your computer into a notes section to turn them into notes',
+      'Dragging several selected notes or folders moves them all, not just the first',
+      'Things made inside a collection stay in it, instead of popping out onto the canvas when it’s closed'
+    ]
+  },
+  {
     version: '0.19.1',
     title: 'Everyone at the table sees the same thing',
     highlights: [

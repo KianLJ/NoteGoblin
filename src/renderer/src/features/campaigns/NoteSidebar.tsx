@@ -15,6 +15,8 @@ interface NoteSidebarProps {
   onSelect: (id: string) => void
   onOpenInNewTab: (id: string) => void
   onCreateNote: (visibility: 'dm' | 'shared', folderId: string | null) => Promise<string | undefined>
+  /** A .md/.txt file dropped in from the computer, as a note. */
+  onImportNote?: (visibility: 'dm' | 'shared', title: string, bodyMarkdown: string, folderId: string | null) => Promise<unknown>
   onCreateFolder: (visibility: 'dm' | 'shared', name: string, parentFolderId: string | null) => Promise<string | undefined>
   onRenameNote: (noteId: string, title: string) => void
   onDeleteNote: (noteId: string) => void
@@ -44,6 +46,7 @@ export function NoteSidebar({
   onSelect,
   onOpenInNewTab,
   onCreateNote,
+  onImportNote,
   onCreateFolder,
   onRenameNote,
   onDeleteNote,
@@ -146,6 +149,7 @@ export function NoteSidebar({
             onSelectNote={onSelect}
             onOpenNoteInNewTab={onOpenInNewTab}
             onCreateNote={(folderId) => onCreateNote('shared', folderId)}
+            onImportNote={onImportNote && ((title, body, folderId) => onImportNote('shared', title, body, folderId))}
             onCreateFolder={(name, parentFolderId) => onCreateFolder('shared', name, parentFolderId)}
             onRenameNote={onRenameNote}
             onTogglePinNote={onTogglePinNote}
@@ -205,6 +209,7 @@ export function NoteSidebar({
                 onSelectNote={onSelect}
                 onOpenNoteInNewTab={onOpenInNewTab}
                 onCreateNote={(folderId) => onCreateNote('dm', folderId)}
+                onImportNote={onImportNote && ((title, body, folderId) => onImportNote('dm', title, body, folderId))}
                 onCreateFolder={(name, parentFolderId) => onCreateFolder('dm', name, parentFolderId)}
                 onRenameNote={onRenameNote}
             onTogglePinNote={onTogglePinNote}

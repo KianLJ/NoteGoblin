@@ -50,6 +50,7 @@ import { startAudioLibrarySync } from '../audio/librarySync'
 import type { Campaign, CharacterSheet } from '@shared/ipc'
 import { useApplyActivePacks, useCampaignPacks } from '../content/usePacks'
 import { getActivePacksKey, subscribeActivePacks, withCarriedPacks } from '@shared/content/sheet'
+import { withoutPrivateNotes } from '@shared/dnd5e'
 
 // Loaded the first time they open, so the app starts without their code.
 const Bestiary = lazy(() => import('../bestiary/Bestiary').then((m) => ({ default: m.Bestiary })))
@@ -129,7 +130,13 @@ export function AppShell({ displayName }: AppShellProps): JSX.Element {
   const [tableStatus, setTableStatus] = useState<'reconnecting' | 'dm-away' | 'connected'>('connected')
   // The packs here changing (the pool arriving after the sheet) changes what a sheet sent to the table carries.
   const packsKey = useSyncExternalStore(subscribeActivePacks, getActivePacksKey)
-  const playerWorkspace = usePlayerWorkspace(joinedSession?.sessionId)
+  // Your own relay account id — this is what a note/folder you author over a
+  // joined session gets stamped with as authorUserId (see sessionHost.ts's
+  // dispatch()), which is NOT the same id space as your local identity or
+  // (as the DM) your local host-db user id. Only the player side needs this:
+  // the DM's own authorUserId is always their campaign's dmUserId instead.
+  const [myRelayUserId, setMyRelayUserId] = useState<string | null>(null)
+  const playerWorkspace = usePlayerWorkspace(joinedSession?.sessionId, myRelayUserId)
   useCharacterCloudSync(playerWorkspace.characters)
 
   // Which content packs every character sheet derives with (see shared/content/sheet.ts): the open campaign's
@@ -204,12 +211,6 @@ export function AppShell({ displayName }: AppShellProps): JSX.Element {
     void window.goblin.sessions.setViewRole(mode === 'player' ? 'player' : 'dm')
   }, [mode])
 
-  // Your own relay account id — this is what a note/folder you author over a
-  // joined session gets stamped with as authorUserId (see sessionHost.ts's
-  // dispatch()), which is NOT the same id space as your local identity or
-  // (as the DM) your local host-db user id. Only the player side needs this:
-  // the DM's own authorUserId is always their campaign's dmUserId instead.
-  const [myRelayUserId, setMyRelayUserId] = useState<string | null>(null)
   // Whose logins every Browser box uses.
   useEffect(() => setBrowserAccount(myRelayUserId), [myRelayUserId])
   useEffect(() => {
@@ -306,7 +307,7 @@ export function AppShell({ displayName }: AppShellProps): JSX.Element {
     if (!joinedSession) return
     // With its homebrew packs: the DM (and everyone else) may not have them, and would work out a different sheet.
     const character = playerWorkspace.lastActiveCharacter
-    window.goblin.characters.syncSelected(joinedSession.sessionId, character ? withCarriedPacks(character) : null)
+    window.goblin.characters.syncSelected(joinedSession.sessionId, character ? withoutPrivateNotes(withCarriedPacks(character)) : null)
   }, [joinedSession, playerWorkspace.lastActiveCharacter, packsKey])
 
   // Picked once per launch (not re-rolled every idle stretch) so it stays

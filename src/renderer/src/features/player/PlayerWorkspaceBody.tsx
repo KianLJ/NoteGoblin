@@ -113,7 +113,7 @@ export function PlayerWorkspaceBody({
   const shared = useSharedCollection({ mode: 'player', campaignId: sessionId && !isOffline ? (activeCampaign?.id ?? null) : null, sessionId, isDm: false, rootLayout, setRootLayout, rootNav, canvasRef })
   const layout = shared.active?.layout ?? rootLayout
   const setLayout = shared.active?.setLayout ?? setRootLayout
-  const nav = shared.active?.nav ?? rootNav
+  const nav = shared.active?.nav ?? shared.rootNav
   const entries = useCanvasEntries('player')
   const party = usePartyPresence(sessionId, !isOffline ? (activeCampaign?.id ?? null) : null)
 
@@ -225,6 +225,7 @@ export function PlayerWorkspaceBody({
         onSelectNote={(id) => open({ kind: 'note', id })}
         onOpenNoteInNewTab={(id) => open({ kind: 'note', id })}
         onCreateNote={createNote}
+        onImportNote={(visibility, title, body, folderId) => createNote(visibility, folderId, title, body, false)}
         onCreateFolder={createFolder}
         onRenameNote={(noteId, title) => saveNote(noteId, { title })}
         onTogglePinNote={(noteId, pinned) => saveNote(noteId, { pinned })}
@@ -237,6 +238,7 @@ export function PlayerWorkspaceBody({
         onPasteFolder={duplicateFolder}
         connectedLabel={connectedLabel}
         isOffline={isOffline}
+        hasCharacter={!!lastActiveCharacter}
         offlineSyncedAt={offlineSyncedAt}
         offlineSnapshots={offlineSnapshots}
         onOpenOfflineCampaign={openOfflineCampaign}
@@ -377,12 +379,14 @@ export function PlayerWorkspaceBody({
             notes={notes ?? []}
             sessionId={sessionId}
             readOnly={
-              isOffline ||
+              // Private notes are kept in your character: yours to edit, at the table or not.
+              note.visibility !== 'private' &&
+              (isOffline ||
               // A scene is always DM-authored/edited — never editable by a
               // player even in the (currently unreachable, but not worth
               // relying on) case an editor grant somehow got applied to one.
               !!note.sceneDeckId ||
-              (note.authorUserId !== myUserId && !note.editorUserIds.includes(myUserId ?? ''))
+              (note.authorUserId !== myUserId && !note.editorUserIds.includes(myUserId ?? '')))
             }
             hideMonsters={!!sessionId}
             onSave={(patch) => saveNote(note.id, patch)}
@@ -426,12 +430,8 @@ export function PlayerWorkspaceBody({
   /** The right-click menu on empty canvas: new things to put at the spot clicked (Add ▸), then sheets to open there. */
   function contextMenu(at: CanvasPoint): { add: ContextMenuItem[]; open: ContextMenuItem[] } {
     const add: ContextMenuItem[] = []
-    if (activeCampaign && !isOffline) {
-      add.push(
-        { label: 'Party note', icon: <FileIcon />, onSelect: () => void newNoteAt('shared', at) },
-        { label: 'Private note', icon: <FileIcon />, onSelect: () => void newNoteAt('private', at) }
-      )
-    }
+    if (activeCampaign && !isOffline) add.push({ label: 'Party note', icon: <FileIcon />, onSelect: () => void newNoteAt('shared', at) })
+    if (lastActiveCharacter) add.push({ label: 'Private note', icon: <FileIcon />, onSelect: () => void newNoteAt('private', at) })
     add.push({ label: 'Character…', icon: <UserIcon />, onSelect: () => setCreator({ editing: null }) })
     const open: ContextMenuItem[] = [
       ...(characters ?? []).map(

@@ -135,13 +135,15 @@ export function useNotesWorkspace(sessionId: string | undefined, campaignId: str
   async function createNote(
     visibility: 'dm' | 'shared' | 'private',
     folderId: string | null = null,
-    title: string = 'Untitled'
+    title: string = 'Untitled',
+    bodyMarkdown: string = '',
+    open: boolean = true
   ): Promise<string | undefined> {
     if (!campaignId) return undefined
     setError(null)
     const result = await window.goblin.notes.create(
       campaignId,
-      { title, bodyMarkdown: '', visibility, folderId },
+      { title, bodyMarkdown, visibility, folderId },
       sessionId
     )
     if (!result.ok) {
@@ -149,7 +151,7 @@ export function useNotesWorkspace(sessionId: string | undefined, campaignId: str
       return undefined
     }
     setNotes((prev) => (prev ? [result.data, ...prev] : [result.data]))
-    openNote(result.data.id)
+    if (open) openNote(result.data.id)
     return result.data.id
   }
 

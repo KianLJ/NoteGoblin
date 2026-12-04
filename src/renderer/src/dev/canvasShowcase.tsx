@@ -580,7 +580,7 @@ function BoardShot(): JSX.Element {
   const shared = useSharedCollection({ mode: 'player', campaignId: 'camp', sessionId: 's', isDm: false, rootLayout, setRootLayout, rootNav, canvasRef })
   const layout = shared.active?.layout ?? rootLayout
   const setLayout = shared.active?.setLayout ?? setRootLayout
-  const nav = shared.active?.nav ?? rootNav
+  const nav = shared.active?.nav ?? shared.rootNav
   const entries = useCanvasEntries('player')
   const items = [...shared.tiles, ...entryItems('player', layout, entries)]
   return (

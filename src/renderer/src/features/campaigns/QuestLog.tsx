@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { coinLabel, coinList, coinsPhrase, hasItemsToStash, hasPayout, rewardLabels, STANDARD_COINS, type CampaignQuests, type CoinName, type Quest, type QuestHint, type QuestStatus } from '@shared/quests'
+import { coinLabel, coinList, coinsPhrase, hasItemsToStash, hasPayout, normalizeQuests, rewardLabels, STANDARD_COINS, type CampaignQuests, type CoinName, type Quest, type QuestHint, type QuestStatus } from '@shared/quests'
 import { useActivePackRegistry } from '../content/pickerContent'
 import type { QuestAwardResult } from '@shared/ipc'
 import { PencilIcon, XIcon } from '../../ui/icons'
@@ -180,7 +180,16 @@ interface QuestLogProps {
 }
 
 function QuestList({ sessionId, campaignId, readOnly, onOpenNote, noteTitles }: QuestLogProps): JSX.Element {
-  const { quests, save, flush, error } = useQuests(sessionId, campaignId)
+  const { quests: dmQuests, save: saveDm, flush, error } = useQuests(sessionId, campaignId)
+  // A player's own quests, alongside the DM's: theirs to add, edit, tick off and delete; nobody else sees them.
+  const mine = useMyQuests(readOnly ? campaignId : null)
+  const isMine = (q: Quest): boolean => mine.quests.some((x) => x.id === q.id)
+  const quests = [...dmQuests, ...mine.quests]
+  /** Saves a changed list: a player only ever changes their own quests, the DM only the campaign's. */
+  const save = (next: Quest[]): void => {
+    if (readOnly) mine.save(next.filter((q) => !dmQuests.some((d) => d.id === q.id)))
+    else saveDm(next)
+  }
   const coinNames = useCoinNames()
   const players = useCampaignPlayers(campaignId, sessionId)
   // 'new' while writing a new quest, a quest's id while editing it.
@@ -215,6 +224,7 @@ function QuestList({ sessionId, campaignId, readOnly, onOpenNote, noteTitles }: 
 
   function setStatus(q: Quest, status: QuestStatus): void {
     save(quests.map((x) => (x.id === q.id ? { ...x, status } : x)))
+    if (isMine(q)) return
     if (status !== 'done' || rewardLabels(q).length === 0) return setJustDone(null)
     // Coins and XP not yet paid, or items not yet in the stash: hand them out.
     if ((q.rewarded || !hasPayout(q)) && !hasItemsToStash(q)) return setJustDone({ quest: q, result: null })
@@ -262,15 +272,18 @@ function QuestList({ sessionId, campaignId, readOnly, onOpenNote, noteTitles }: 
   }
 
   function card(q: Quest): JSX.Element {
-    if (editing === q.id) return <QuestForm key={q.id} initial={toDraft(q)} isNew={false} noteTitles={noteTitles} coinNames={coinNames} players={players} onSubmit={submit} onCancel={() => setEditing(null)} />
+    const own = isMine(q)
+    // A player's own quests are theirs to change; the DM's are read-only to them.
+    const fixed = readOnly && !own
+    if (editing === q.id) return <QuestForm key={q.id} initial={toDraft(q)} isNew={false} personal={own} noteTitles={noteTitles} coinNames={coinNames} players={players} onSubmit={submit} onCancel={() => setEditing(null)} />
     return (
-      <li key={q.id} className={`gb-quest gb-quest--${q.status}${q.shared ? '' : ' gb-quest--hidden'}`}>
+      <li key={q.id} className={`gb-quest gb-quest--${q.status}${q.shared || own ? '' : ' gb-quest--hidden'}`}>
         <button
           type="button"
           className="gb-quest-status"
-          disabled={readOnly}
+          disabled={fixed}
           onClick={() => setStatus(q, NEXT_STATUS[q.status])}
-          title={readOnly ? STATUS_LABEL[q.status] : `${STATUS_LABEL[q.status]} — click for ${STATUS_LABEL[NEXT_STATUS[q.status]]}`}
+          title={fixed ? STATUS_LABEL[q.status] : `${STATUS_LABEL[q.status]} — click for ${STATUS_LABEL[NEXT_STATUS[q.status]]}`}
           aria-label={`${q.title}: ${STATUS_LABEL[q.status]}`}
         >
           {q.status === 'done' ? '✓' : q.status === 'failed' ? '✕' : ''}
@@ -280,12 +293,17 @@ function QuestList({ sessionId, campaignId, readOnly, onOpenNote, noteTitles }: 
             <span className="gb-quest-title">{q.title || 'Untitled quest'}</span>
             {q.status !== 'active' && <span className={`gb-quest-badge gb-quest-badge--${q.status}`}>{STATUS_LABEL[q.status]}</span>}
             {!readOnly && !q.shared && <span className="gb-quest-badge">Secret</span>}
+            {own && (
+              <span className="gb-quest-badge" title="Your own quest: only you see it">
+                Just you
+              </span>
+            )}
           </div>
           {q.giver && <span className="gb-quest-giver">from {q.giver}</span>}
           {q.forPlayers?.length ? <ForWhom ids={q.forPlayers} players={players} /> : null}
           {q.detail && <p className="gb-quest-detail">{q.detail}</p>}
           <RewardChips quest={q} coinNames={coinNames} />
-          {(!readOnly || (q.hints?.length ?? 0) > 0) && (
+          {!own && (!readOnly || (q.hints?.length ?? 0) > 0) && (
             <QuestHints
               hints={q.hints ?? []}
               readOnly={readOnly}
@@ -293,7 +311,7 @@ function QuestList({ sessionId, campaignId, readOnly, onOpenNote, noteTitles }: 
               onRemove={(hint) => removeHint(q, hint)}
             />
           )}
-          {readOnly && campaignId && <MyQuestNotes campaignId={campaignId} questId={q.id} />}
+          {readOnly && !own && campaignId && <MyQuestNotes campaignId={campaignId} questId={q.id} />}
           {q.noteTitle && onOpenNote && (
             <button type="button" className="gb-quest-note" onClick={() => onOpenNote(q.noteTitle!)}>
               {q.noteTitle} ›
@@ -306,21 +324,23 @@ function QuestList({ sessionId, campaignId, readOnly, onOpenNote, noteTitles }: 
           ) : null}
           {q.rewarded && <span className="gb-quest-paid">Rewards handed out</span>}
         </div>
-        {!readOnly && (
+        {!fixed && (
           <span className="gb-quest-actions">
             <button type="button" className="gb-switcher-icon" onClick={() => setEditing(q.id)} title="Edit" aria-label={`Edit ${q.title}`}>
               <PencilIcon size={12} />
             </button>
-            <button
-              type="button"
-              className="gb-switcher-icon"
-              onClick={() => save(quests.map((x) => (x.id === q.id ? { ...x, shared: !x.shared } : x)))}
-              title={q.shared ? 'The party knows — click to hide it' : 'Secret — click to show the party'}
-              aria-pressed={q.shared}
-              aria-label="The party knows about this"
-            >
-              <EyeGlyph open={q.shared} />
-            </button>
+            {!own && (
+              <button
+                type="button"
+                className="gb-switcher-icon"
+                onClick={() => save(quests.map((x) => (x.id === q.id ? { ...x, shared: !x.shared } : x)))}
+                title={q.shared ? 'The party knows — click to hide it' : 'Secret — click to show the party'}
+                aria-pressed={q.shared}
+                aria-label="The party knows about this"
+              >
+                <EyeGlyph open={q.shared} />
+              </button>
+            )}
             <button type="button" className="gb-switcher-icon gb-switcher-icon--danger" onClick={() => removeQuest(q)} title="Delete" aria-label={`Delete ${q.title}`}>
               <XIcon size={12} />
             </button>
@@ -336,19 +356,19 @@ function QuestList({ sessionId, campaignId, readOnly, onOpenNote, noteTitles }: 
         <span className="gb-quests-count">
           {open.length} open{finished.length > 0 ? ` · ${finished.length} finished` : ''}
         </span>
-        {!readOnly && editing !== 'new' && (
-          <button type="button" className="gb-quests-new" onClick={() => setEditing('new')}>
-            + New quest
+        {editing !== 'new' && (!readOnly || campaignId) && (
+          <button type="button" className="gb-quests-new" onClick={() => setEditing('new')} title={readOnly ? 'A quest of your own to keep track of: only you see it' : undefined}>
+            {readOnly ? '+ My own quest' : '+ New quest'}
           </button>
         )}
       </div>
       {justDone && <CompleteBanner quest={justDone.quest} result={justDone.result} coinNames={coinNames} />}
-      {editing === 'new' && <QuestForm initial={EMPTY_DRAFT} isNew noteTitles={noteTitles} coinNames={coinNames} players={players} onSubmit={submit} onCancel={() => setEditing(null)} />}
+      {editing === 'new' && <QuestForm initial={EMPTY_DRAFT} isNew personal={readOnly} noteTitles={noteTitles} coinNames={coinNames} players={players} onSubmit={submit} onCancel={() => setEditing(null)} />}
       {error && <p className="gb-quests-error">{error}</p>}
       {quests.length === 0 && editing !== 'new' ? (
         <div className="gb-quests-empty">
           <ScrollGlyph />
-          <p>{readOnly ? 'No quests yet — the DM adds them as the story unfolds.' : 'No quests yet. Write one and what it pays — it stays secret until you show the party.'}</p>
+          <p>{readOnly ? 'No quests yet. The DM adds them as the story unfolds, and you can add your own: only you see those.' : 'No quests yet. Write one and what it pays — it stays secret until you show the party.'}</p>
         </div>
       ) : (
         <>
@@ -366,6 +386,39 @@ function QuestList({ sessionId, campaignId, readOnly, onOpenNote, noteTitles }: 
       )}
     </div>
   )
+}
+
+/**
+ * A player's own quests in a campaign: kept on their computer under their account, like their quest notes, never sent
+ * to the DM or the table. shortcut: one device only (not in the relay account), move them there if players ask.
+ */
+function useMyQuests(campaignId: string | null): { quests: Quest[]; save: (next: Quest[]) => void } {
+  const account = useBrowserAccount() ?? 'guest'
+  const key = campaignId ? `gb-quest-mine:${account}:${campaignId}` : null
+  const read = (): Quest[] => {
+    if (!key) return []
+    try {
+      return normalizeQuests(JSON.parse(localStorage.getItem(key) ?? 'null')).quests
+    } catch {
+      return []
+    }
+  }
+  const [quests, setQuests] = useState<Quest[]>(read)
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  useEffect(() => setQuests(read()), [key])
+  const save = (next: Quest[]): void => {
+    // Only ever theirs: never shown to anyone, and no reward to hand out.
+    const own = next.map((q) => ({ ...q, shared: false }))
+    setQuests(own)
+    if (!key) return
+    try {
+      if (own.length) localStorage.setItem(key, JSON.stringify({ quests: own }))
+      else localStorage.removeItem(key)
+    } catch {
+      /* not kept */
+    }
+  }
+  return { quests, save }
 }
 
 interface TablePlayer {
@@ -556,10 +609,13 @@ function QuestForm({
   coinNames,
   players,
   onSubmit,
-  onCancel
+  onCancel,
+  personal = false
 }: {
   initial: Draft
   isNew: boolean
+  /** A player's own quest: what it is, who gave it, a note. No reward, and nobody else to show it to. */
+  personal?: boolean
   noteTitles?: string[]
   coinNames: CoinName[]
   players: TablePlayer[]
@@ -589,72 +645,76 @@ function QuestForm({
       }}
     >
       <input className="gb-quest-form-title" autoFocus value={d.title} placeholder="Name the quest" aria-label="Quest" onChange={(e) => set('title', e.target.value)} />
-      <input className="gb-input" value={d.giver} placeholder="Given by" aria-label="Given by" onChange={(e) => set('giver', e.target.value)} />
-      <textarea className="gb-input" rows={2} value={d.detail} placeholder="What needs doing" aria-label="What needs doing" onChange={(e) => set('detail', e.target.value)} />
-      <div className="gb-quest-form-label">Reward</div>
-      <div className="gb-quest-form-rewards">
-        {d.coins.map((c, i) => (
-          <label key={c.id} className="gb-reward-field gb-reward--coin" style={coinStyle(c.id)}>
-            <CoinGlyph />
-            <input
-              inputMode="numeric"
-              value={c.amount}
-              placeholder="0"
-              aria-label={`${known.find((k) => k.id === c.id)?.name ?? c.id} reward`}
-              autoFocus={focusCoin === c.id}
-              onChange={(e) => setCoin(i, digits(e.target.value))}
-            />
-            <span>{coinLabel(c.id, coinNames)}</span>
-            {d.coins.length > 1 && (
-              <button type="button" className="gb-reward-field-remove" aria-label={`Remove ${coinLabel(c.id, coinNames)}`} title="Remove" onClick={() => set('coins', d.coins.filter((_, j) => j !== i))}>
-                ×
-              </button>
-            )}
-          </label>
-        ))}
-        <label className="gb-reward-field gb-reward--xp">
-          <StarGlyph />
-          <input inputMode="numeric" value={d.xp} placeholder="0" aria-label="XP reward" onChange={(e) => set('xp', digits(e.target.value))} />
-          <span>XP</span>
-        </label>
-        {addable.length > 0 && (
-          <select
-            className="gb-reward-add"
-            value=""
-            aria-label="Add a currency"
-            onChange={(e) => {
-              const id = e.target.value
-              if (!id) return
-              set('coins', [...d.coins, { id, amount: '' }])
-              setFocusCoin(id)
-            }}
-          >
-            <option value="">+ Currency</option>
-            {addable.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-                {coinLabel(c.id, coinNames) !== c.name ? ` (${coinLabel(c.id, coinNames)})` : ''}
-              </option>
+      <input className="gb-input" value={d.giver} placeholder={personal ? 'Given by (optional)' : 'Given by'} aria-label="Given by" onChange={(e) => set('giver', e.target.value)} />
+      <textarea className="gb-input" rows={personal ? 3 : 2} value={d.detail} placeholder={personal ? 'What you’re after, and why' : 'What needs doing'} aria-label="What needs doing" onChange={(e) => set('detail', e.target.value)} />
+      {!personal && (
+        <>
+          <div className="gb-quest-form-label">Reward</div>
+          <div className="gb-quest-form-rewards">
+            {d.coins.map((c, i) => (
+              <label key={c.id} className="gb-reward-field gb-reward--coin" style={coinStyle(c.id)}>
+                <CoinGlyph />
+                <input
+                  inputMode="numeric"
+                  value={c.amount}
+                  placeholder="0"
+                  aria-label={`${known.find((k) => k.id === c.id)?.name ?? c.id} reward`}
+                  autoFocus={focusCoin === c.id}
+                  onChange={(e) => setCoin(i, digits(e.target.value))}
+                />
+                <span>{coinLabel(c.id, coinNames)}</span>
+                {d.coins.length > 1 && (
+                  <button type="button" className="gb-reward-field-remove" aria-label={`Remove ${coinLabel(c.id, coinNames)}`} title="Remove" onClick={() => set('coins', d.coins.filter((_, j) => j !== i))}>
+                    ×
+                  </button>
+                )}
+              </label>
             ))}
-          </select>
-        )}
-      </div>
-      <div className="gb-quest-rewards gb-quest-form-entries">
-        {d.entries.map((e) => (
-          <span key={`${e.kind}:${e.id}`} className="gb-reward gb-reward--item">
-            <SwordGlyph />
-            {e.name}
-            <button type="button" className="gb-reward-entry-remove" aria-label={`Take ${e.name} off the reward`} title="Take it off" onClick={() => set('entries', d.entries.filter((x) => !(x.kind === e.kind && x.id === e.id)))}>
-              ×
-            </button>
-          </span>
-        ))}
-        <CodexItemPicker label={d.entries.length ? '+ Another from the Codex' : '+ An item from the Codex'} onPick={(ref) => !d.entries.some((x) => x.kind === ref.kind && x.id === ref.id) && set('entries', [...d.entries, ref])} />
-      </div>
-      <label className="gb-reward-field gb-reward-field--wide gb-reward--item">
-        <GiftGlyph />
-        <input value={d.items} placeholder="Anything else: a favour, a title, a map" aria-label="Other reward" onChange={(e) => set('items', e.target.value)} />
-      </label>
+            <label className="gb-reward-field gb-reward--xp">
+              <StarGlyph />
+              <input inputMode="numeric" value={d.xp} placeholder="0" aria-label="XP reward" onChange={(e) => set('xp', digits(e.target.value))} />
+              <span>XP</span>
+            </label>
+            {addable.length > 0 && (
+              <select
+                className="gb-reward-add"
+                value=""
+                aria-label="Add a currency"
+                onChange={(e) => {
+                  const id = e.target.value
+                  if (!id) return
+                  set('coins', [...d.coins, { id, amount: '' }])
+                  setFocusCoin(id)
+                }}
+              >
+                <option value="">+ Currency</option>
+                {addable.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                    {coinLabel(c.id, coinNames) !== c.name ? ` (${coinLabel(c.id, coinNames)})` : ''}
+                  </option>
+                ))}
+              </select>
+            )}
+          </div>
+          <div className="gb-quest-rewards gb-quest-form-entries">
+            {d.entries.map((e) => (
+              <span key={`${e.kind}:${e.id}`} className="gb-reward gb-reward--item">
+                <SwordGlyph />
+                {e.name}
+                <button type="button" className="gb-reward-entry-remove" aria-label={`Take ${e.name} off the reward`} title="Take it off" onClick={() => set('entries', d.entries.filter((x) => !(x.kind === e.kind && x.id === e.id)))}>
+                  ×
+                </button>
+              </span>
+            ))}
+            <CodexItemPicker label={d.entries.length ? '+ Another from the Codex' : '+ An item from the Codex'} onPick={(ref) => !d.entries.some((x) => x.kind === ref.kind && x.id === ref.id) && set('entries', [...d.entries, ref])} />
+          </div>
+          <label className="gb-reward-field gb-reward-field--wide gb-reward--item">
+            <GiftGlyph />
+            <input value={d.items} placeholder="Anything else: a favour, a title, a map" aria-label="Other reward" onChange={(e) => set('items', e.target.value)} />
+          </label>
+        </>
+      )}
       <input className="gb-input" value={d.noteTitle} list={noteTitles ? 'gb-quest-notes' : undefined} placeholder="Linked note (optional)" aria-label="Linked note" onChange={(e) => set('noteTitle', e.target.value)} />
       {noteTitles && (
         <datalist id="gb-quest-notes">
@@ -663,7 +723,7 @@ function QuestForm({
           ))}
         </datalist>
       )}
-      {players.length > 0 && (
+      {!personal && players.length > 0 && (
         <>
           <div className="gb-quest-form-label">For</div>
           <div className="gb-quest-for" role="group" aria-label="Who the quest is for">
@@ -687,11 +747,15 @@ function QuestForm({
           </div>
         </>
       )}
-      <label className="gb-quest-form-toggle">
-        <input type="checkbox" checked={d.shared} onChange={(e) => set('shared', e.target.checked)} />
-        <span className="gb-toggle-track" aria-hidden="true" />
-        The party knows about this
-      </label>
+      {personal ? (
+        <p className="gb-quest-form-label">Only you see this quest.</p>
+      ) : (
+        <label className="gb-quest-form-toggle">
+          <input type="checkbox" checked={d.shared} onChange={(e) => set('shared', e.target.checked)} />
+          <span className="gb-toggle-track" aria-hidden="true" />
+          The party knows about this
+        </label>
+      )}
       <div className="gb-quest-form-actions">
         <button type="button" className="gb-quest-form-cancel" onClick={onCancel}>
           Cancel

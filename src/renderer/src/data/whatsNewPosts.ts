@@ -53,6 +53,25 @@ export interface WhatsNewPost {
 /** Newest first. Each version's post shows once you're running that version (it needs a CHANGELOG entry too). */
 export const WHATS_NEW_POSTS: WhatsNewPost[] = [
   {
+    version: '0.19.2',
+    title: 'Your notes, your quests',
+    intro: 'More of your game is yours, at the table or not.',
+    sections: [
+      {
+        heading: 'Private notes go with your character',
+        body: 'Your private notes are now kept with the character you play, not on the DM’s computer. Write them between sessions, even offline, and they’re there next time you sit down. Notes you already have move over by themselves the next time you join the table. The DM never sees them.'
+      },
+      {
+        heading: 'Quests of your own',
+        body: 'Players can add their own quests to the Quests tab, for whatever your character is chasing on the side. Only you see them.'
+      },
+      {
+        heading: 'Notes in, by the armful',
+        body: 'Drag .md or .txt files from your computer onto a notes section, or straight onto a folder, and each becomes a note. And dragging several selected notes or folders now moves them all.'
+      }
+    ]
+  },
+  {
     version: '0.19.1',
     title: 'Everyone at the table sees the same thing',
     intro: 'Fixes from our first nights playing online.',
