@@ -104,7 +104,7 @@ export function PlayerInitiativeView({ sessionId }: PlayerInitiativeViewProps): 
                   </span>
                 )
               ) : (
-                <span style={{ fontSize: 11, fontWeight: 700, color: INJURY_COLOR[c.injury] }}>{INJURY_LABELS[c.injury]}</span>
+                c.injury && <span style={{ fontSize: 11, fontWeight: 700, color: INJURY_COLOR[c.injury] }}>{INJURY_LABELS[c.injury]}</span>
               ))}
           </div>
           {c.deathSaves && (

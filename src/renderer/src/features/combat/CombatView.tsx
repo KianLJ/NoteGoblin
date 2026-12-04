@@ -249,12 +249,21 @@ export function CombatView({ sessionId, campaignId, playerCharacters }: CombatVi
    * repaired past full, and its hull follows. A player's comes off their
    * temporary hit points first, and their sheet follows (useCombatSheetSync).
    */
+  // Temporary hit points sent to a player's sheet, and what the sheet said then: until the sheet catches up, the next
+  // hit comes off what was sent (two quick hits both took from the old amount).
+  const sentTemp = useRef(new Map<string, { value: number; sheetWas: number }>())
   function changeHp(c: Combatant, amount: number, kind: 'damage' | 'heal' | 'temp'): void {
     if (!(amount > 0)) return
     const character = characterOf(c)
     if (character && c.userId) {
-      const next = hpChange(c.currentHp, character.tempHp ?? 0, c.maxHp, amount, kind)
-      if (next.tempHp !== (character.tempHp ?? 0)) void window.goblin.characters.setPlayerHp(c.userId, { tempHp: next.tempHp })
+      const sheetTemp = character.tempHp ?? 0
+      const sent = sentTemp.current.get(c.userId)
+      const temp = sent && sent.sheetWas === sheetTemp ? sent.value : sheetTemp
+      const next = hpChange(c.currentHp, temp, c.maxHp, amount, kind)
+      if (next.tempHp !== temp) {
+        sentTemp.current.set(c.userId, { value: next.tempHp, sheetWas: sheetTemp })
+        void window.goblin.characters.setPlayerHp(c.userId, { tempHp: next.tempHp })
+      }
       if (next.currentHp !== c.currentHp) setEncounter((s) => withCombatantHp(s, c.id, next.currentHp))
       return
     }

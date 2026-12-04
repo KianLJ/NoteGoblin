@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest'
-import { deriveSheet, setActivePacks } from '@shared/content/sheet'
+import { deriveSheet, setActivePacks, withCarriedPacks } from '@shared/content/sheet'
 import { SRD_PACK_ID, srdPack } from '@shared/content/srd'
 import { parsePack } from '@shared/content/validate'
 import { emptyCharacterSheet, type CharacterSheetData } from '@shared/dnd5e'
@@ -46,5 +46,18 @@ describe('attunement', () => {
     expect(on.notes.map((n) => n.text)).toContain('You hear distant thunder.')
     // Attuned but taken off: nothing applies.
     expect(deriveSheet(withRing(false, true)).derived.armorClass).toBe(off.armorClass)
+  })
+})
+
+describe('a sheet sent to the table', () => {
+  it('carries its homebrew packs, so someone without them works out the same AC', () => {
+    const sheet = { ...withRing(true, true), packIds: ['relics'] }
+    setActivePacks([pack])
+    const sent = withCarriedPacks(sheet)
+    const players = deriveSheet(sheet).derived.armorClass
+    setActivePacks([])
+    // The DM's app, without the pack: AC one short from the sheet alone, right with what it carried.
+    expect(deriveSheet({ ...sheet }).derived.armorClass).toBe(players - 1)
+    expect(deriveSheet(sent).derived.armorClass).toBe(players)
   })
 })

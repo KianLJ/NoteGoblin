@@ -6,7 +6,7 @@ import { useAllMonsters } from '../../data/useAllMonsters'
 import { useVehicles } from '../vehicles/useVehicles'
 import { useActivePackRegistry } from '../content/pickerContent'
 import { withTemplates } from '@shared/vehicles'
-import { currentLibrary, loadLibrary, setBattleMap, setEncounter, useBattleLibrary, useBattleMap, useEncounter } from './encounterStore'
+import { currentLibrary, loadLibrary, restoreFight, saveFight, setBattleMap, setEncounter, useBattleLibrary, useBattleMap, useEncounter } from './encounterStore'
 
 /**
  * The DM's battles, kept in step behind the scenes (mounted by the app shell
@@ -48,12 +48,21 @@ export function useBattleMapSync(campaignId: string | null, hostedSessionId: str
       if (cancelled) return
       skipSave.current = true
       loadLibrary(result.ok ? result.data : emptyBattleLibrary())
+      restoreFight(campaignId)
       loaded.current = campaignId
     })
     return () => {
       cancelled = true
     }
   }, [campaignId])
+
+  // The fight kept a moment after each change, for the next time the app opens (see restoreFight).
+  // shortcut: a fight carried into another campaign is kept under that one too, upgrade if DMs switch mid-fight.
+  useEffect(() => {
+    if (!campaignId || loaded.current !== campaignId) return
+    const timer = setTimeout(() => saveFight(campaignId, encounter), 400)
+    return () => clearTimeout(timer)
+  }, [encounter, campaignId])
 
   // Test players are in every fight, as party members (their sheet's numbers come in through useCombatSheetSync).
   useEffect(() => {

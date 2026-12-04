@@ -94,11 +94,26 @@ export function packsWithDependencies(ids: string[], pool: ContentPack[]): { pac
   return { packs: pool.filter((p) => wanted.has(p.id)), missing }
 }
 
+/**
+ * A player's sheet as sent to the table: with the homebrew packs it uses, so the DM and the other players work it
+ * out as its player does. (A species from the player's own pack gave +1 AC; the DM, without that pack, showed 19 for 20.)
+ */
+export type SheetWithPacks<T extends CharacterSheetData = CharacterSheetData> = T & { carriedPacks?: ContentPack[] }
+
+/** The sheet with the packs it derives with here, for the table. shortcut: sent with every sync (packs are small), send only on change if one grows large. */
+export function withCarriedPacks<T extends CharacterSheetData>(sheet: T): SheetWithPacks<T> {
+  const { packs } = packsForSheet(sheet)
+  return sheet.packIds && packs.length ? { ...sheet, carriedPacks: packs } : sheet
+}
+
 /** The homebrew packs a sheet derives with: its own (and what they need) from the pool, or the active ones for a sheet without a pack list. */
 export function packsForSheet(sheet: CharacterSheetData): { packs: ContentPack[]; missing: string[] } {
   if (!sheet.packIds) return { packs: activePacks, missing: [] }
-  // The active packs count as pool too: a campaign's packs are there even before the pool is first set.
-  return packsWithDependencies(sheet.packIds, [...packPool, ...activePacks.filter((a) => !packPool.some((p) => p.id === a.id))])
+  // The packs it came with first (its player's versions), then this device's; the active packs count as pool too:
+  // a campaign's packs are there even before the pool is first set.
+  const pool: ContentPack[] = []
+  for (const p of [...((sheet as SheetWithPacks).carriedPacks ?? []), ...packPool, ...activePacks]) if (!pool.some((q) => q.id === p.id)) pool.push(p)
+  return packsWithDependencies(sheet.packIds, pool)
 }
 
 /**

@@ -62,7 +62,7 @@ import {
   stopPresentingDeck,
   getLiveSceneState
 } from './sessionHost'
-import type { InitiativeState } from '@shared/encounter'
+import type { InitiativeState, SheetFromFight } from '@shared/encounter'
 import type { DiceRollLogEntry } from '@shared/dice'
 import { MAX_HANDOUT_CHARS, parseHandout, type ForceRollRequest, type QuestAwardResult } from '@shared/ipc'
 import type { SessionDeck, SessionScene, LiveSceneState } from '@shared/sessionDeck'
@@ -679,7 +679,10 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
   ipcMain.handle('campaigns:rename', async (_event, campaignId: string, name: string): Promise<ApiResult<Campaign>> => {
     const me = ensureMyHostUser()
     if ('error' in me) return { ok: false, error: me.error }
-    return runService(() => campaignService.renameCampaign(me.db, campaignId, me.userId, name))
+    const result = runService(() => campaignService.renameCampaign(me.db, campaignId, me.userId, name))
+    // Players at the table see the new name (they fetch the campaign again on this), not the one they joined under.
+    if (result.ok && getHostedSession()) broadcastActiveCampaignChanged()
+    return result
   })
 
   ipcMain.handle('campaigns:delete', async (_event, campaignId: string): Promise<ApiResult<void>> => {
@@ -2135,7 +2138,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
   // (not a broadcast). Only meaningful while hosting; a no-op otherwise
   // since a player has no one to force a roll on.
   // DM: a player's hit points changed in the fight — sent to that player's sheet.
-  ipcMain.handle('characters:set-player-hp', (_event, targetUserId: string, hp: { currentHp?: number; tempHp?: number }): void => {
+  ipcMain.handle('characters:set-player-hp', (_event, targetUserId: string, hp: SheetFromFight): void => {
     if (getHostedSession()) pushCharacterHp(targetUserId, hp)
   })
   ipcMain.handle('dice:force-roll', (_event, sessionId: string, targetUserId: string, request: ForceRollRequest): void => {

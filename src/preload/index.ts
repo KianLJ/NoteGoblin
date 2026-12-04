@@ -16,6 +16,7 @@ import type {
 } from '../../shared/ipc'
 import type { DiceRollLogEntry } from '../../shared/dice'
 import type { RelayMessage } from '../../shared/relay'
+import type { SheetFromFight } from '../../shared/encounter'
 
 const api: AppApi = {
   getAppVersion: () => ipcRenderer.invoke('app:get-version'),
@@ -66,6 +67,11 @@ const api: AppApi = {
         callback(payload.reason)
       ipcRenderer.on('session:disconnected', listener)
       return () => ipcRenderer.removeListener('session:disconnected', listener)
+    },
+    onStatus: (callback) => {
+      const listener = (_event: Electron.IpcRendererEvent, status: 'reconnecting' | 'dm-away' | 'connected'): void => callback(status)
+      ipcRenderer.on('session:status', listener)
+      return () => ipcRenderer.removeListener('session:status', listener)
     }
   },
   campaigns: {
@@ -267,7 +273,7 @@ const api: AppApi = {
     },
     setPlayerHp: (userId, hp) => ipcRenderer.invoke('characters:set-player-hp', userId, hp),
     onHpFromDm: (callback) => {
-      const listener = (_event: Electron.IpcRendererEvent, hp: { currentHp?: number; tempHp?: number }): void => callback(hp)
+      const listener = (_event: Electron.IpcRendererEvent, hp: SheetFromFight): void => callback(hp)
       ipcRenderer.on('ws:character-hp', listener)
       return () => ipcRenderer.removeListener('ws:character-hp', listener)
     }

@@ -43,10 +43,10 @@ interface Props {
   campaignId?: string | null
 }
 
-const INJURY_FRACTION: Record<InjuryLevel, number> = { undamaged: 1, moderate: 0.7, bloodied: 0.45, severe: 0.2, critical: 0.05 }
 const INJURY_LABEL: Record<InjuryLevel, string> = { undamaged: 'Unhurt', moderate: 'Hurt', bloodied: 'Bloodied', severe: 'Badly hurt', critical: 'Barely standing' }
+const injuryText = (c: PlayerVisibleCombatant): string => (c.injury ? INJURY_LABEL[c.injury] : '')
 
-/** What the map needs of a combatant — real numbers when the player may know them, else a stand-in from how hurt it looks. */
+/** What the map needs of a combatant — real numbers when the player may know them, else maxHp 0: the map then shows no health for it. */
 function asCombatant(c: PlayerVisibleCombatant): Combatant {
   const known = c.currentHp !== null && c.maxHp !== null
   return {
@@ -54,8 +54,8 @@ function asCombatant(c: PlayerVisibleCombatant): Combatant {
     name: c.name,
     kind: c.kind,
     initiative: c.initiative,
-    currentHp: known ? c.currentHp! : c.dead ? 0 : Math.round(INJURY_FRACTION[c.injury] * 100),
-    maxHp: known ? c.maxHp! : 100,
+    currentHp: known ? c.currentHp! : c.dead ? 0 : 1,
+    maxHp: known ? c.maxHp! : 0,
     ac: c.ac ?? 0,
     // Players only see the real numbers of the party's own vehicle, so that's how they know it's theirs.
     ...(c.kind === 'vehicle' ? { party: known } : {}),
@@ -252,7 +252,7 @@ export function PlayerCombatView({ sessionId, character, onSaveCharacter, campai
                     {c.isSelf && <span style={{ color: 'var(--text-muted)', fontWeight: 400 }}> (you)</span>}
                   </strong>
                   <span style={{ display: 'block', fontSize: 11, color: 'var(--text-muted)' }}>
-                    {c.dead ? (c.kind === 'vehicle' ? 'Wrecked' : 'Down') : c.currentHp !== null ? `${c.currentHp}/${c.maxHp} HP` : INJURY_LABEL[c.injury]}
+                    {c.dead ? (c.kind === 'vehicle' ? 'Wrecked' : 'Down') : c.currentHp !== null ? `${c.currentHp}/${c.maxHp} HP` : injuryText(c)}
                     {c.statusEffects.length ? ` · ${c.statusEffects.join(', ')}` : ''}
                   </span>
                   <WoundTags list={c.dismemberments} />
@@ -459,7 +459,7 @@ function PartyShip({ c, vehicle: v, character, sessionId, round }: { c: PlayerVi
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
       <Heading name={vehicleName(v)} sub={`Party vehicle · ${v.def.size} ${v.def.category.toLowerCase()}`} />
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6 }}>
-        <Stat value={c.currentHp !== null ? `${c.currentHp}` : INJURY_LABEL[c.injury]} label={c.maxHp !== null ? `HP / ${c.maxHp}` : 'HP'} />
+        <Stat value={c.currentHp !== null ? `${c.currentHp}` : injuryText(c)} label={c.maxHp !== null ? `HP / ${c.maxHp}` : 'HP'} />
         <Stat value={c.ac !== null ? `${c.ac}` : '–'} label="AC" />
         <Stat value={c.initiative === null ? '–' : `${c.initiative}`} label="Init" />
       </div>
@@ -517,7 +517,7 @@ function PartyShip({ c, vehicle: v, character, sessionId, round }: { c: PlayerVi
 function OtherCombatant({ c }: { c: PlayerVisibleCombatant }): JSX.Element {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)' }}>
-      <Heading name={c.name} sub={c.dead ? (c.kind === 'vehicle' ? 'Wrecked' : 'Down') : c.currentHp !== null ? `${c.currentHp}/${c.maxHp} HP` : INJURY_LABEL[c.injury]} />
+      <Heading name={c.name} sub={c.dead ? (c.kind === 'vehicle' ? 'Wrecked' : 'Down') : c.currentHp !== null ? `${c.currentHp}/${c.maxHp} HP` : injuryText(c)} />
       <Conditions list={c.statusEffects} />
       <WoundTags list={c.dismemberments} />
     </div>

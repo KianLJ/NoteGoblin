@@ -38,8 +38,12 @@ import type {
   QuestRewardFrame
 } from '@server/relay/sessionProtocol'
 import { announceHostingStatus } from './relaySocket'
+import { keepAlive } from './sessionClient'
+import type { SheetWithPacks } from '@shared/content/sheet'
+import type { ContentPack } from '@shared/content/schema'
+import { readStoredPack } from '@shared/content/packFiles'
 import type { CharacterSheet, ForceRollRequest, Handout, Message } from '@shared/ipc'
-import { sanitizeForPlayer, type InitiativeState } from '@shared/encounter'
+import { sanitizeForPlayer, type InitiativeState, type SheetFromFight } from '@shared/encounter'
 import { canStand, hiddenCombatantIds, IMAGE_REF, imageIdOf, isFogged, mapForPlayer, markColour, readMark, tokenCentre, type BattleMap, type MapMark } from '@shared/battleMap'
 import { canReach, visionActive } from '@shared/vision'
 import type { DiceRollLogEntry } from '@shared/dice'
@@ -96,6 +100,10 @@ export function getHostedSessionId(): string | null {
   return currentSessionId
 }
 
+let hostUsername = ''
+let reconnectTimer: NodeJS.Timeout | null = null
+let reconnectAttempt = 0
+
 export function startSessionHost(
   relayToken: string,
   relayUsername: string,
@@ -105,15 +113,23 @@ export function startSessionHost(
     return Promise.resolve({ ok: true, sessionId: currentSessionId })
   }
 
-  const sessionId = uuid()
   dmWindow = window
   hostToken = relayToken
+  hostUsername = relayUsername
+  return connectHost(uuid(), false)
+}
 
+/**
+ * The DM's connection to the session's room. A drop once hosting (a network blip, the relay restarting) reconnects
+ * to the same session, and the players, who wait for it there (relay/src/session.ts), carry on.
+ */
+function connectHost(sessionId: string, reconnecting: boolean): Promise<{ ok: true; sessionId: string } | { ok: false; error: string }> {
   return new Promise((resolve) => {
     const ws = new WebSocket(
-      `${wsUrl(sessionId)}?token=${encodeURIComponent(relayToken)}&role=dm&username=${encodeURIComponent(relayUsername)}`
+      `${wsUrl(sessionId)}?token=${encodeURIComponent(hostToken ?? '')}&role=dm&username=${encodeURIComponent(hostUsername)}`
     )
     let settled = false
+    const stopBeat = keepAlive(ws)
 
     // As in sessionClient.ts: the WS handshake completing doesn't mean the
     // relay accepted us — wait for its explicit {type:'session-ready'} ack
@@ -132,26 +148,29 @@ export function startSessionHost(
         }
         if (typeof message === 'object' && message !== null && (message as { type?: unknown }).type === 'session-ready') {
           settled = true
-          announceHostingStatus(sessionId)
+          reconnectAttempt = 0
+          if (reconnecting) {
+            // The players say who they are again (sessionClient.ts, on dm-back); anyone who left meanwhile isn't here.
+            players.clear()
+            if (dmSubscribedCampaignId) broadcastPresence(dmSubscribedCampaignId)
+          } else announceHostingStatus(sessionId)
           resolve({ ok: true, sessionId })
         }
         return
       }
       handleFrame(raw)
     })
-    ws.on('close', () => {
-      if (socket === ws) {
-        socket = null
-        currentSessionId = null
-        players.clear()
-        dmSubscribedCampaignId = null
-        liveScene = null
-        announceHostingStatus(null)
-      }
+    ws.on('close', (code: number) => {
+      stopBeat()
+      const wasHosting = settled && socket === ws
+      if (socket === ws) socket = null
       if (!settled) {
         settled = true
         resolve({ ok: false, error: 'Could not reach the relay to start hosting.' })
       }
+      // Still hosting (stopSessionHost wasn't called): try again, the same session. 4003: it's someone else's.
+      if ((wasHosting || reconnecting) && currentSessionId === sessionId && code !== 4003) scheduleReconnect(sessionId)
+      else if (currentSessionId === sessionId) endHosting()
     })
     ws.on('error', () => {
       if (!settled) {
@@ -162,20 +181,43 @@ export function startSessionHost(
   })
 }
 
-export function stopSessionHost(): void {
-  if (socket) {
-    try {
-      socket.close()
-    } catch {
-      /* already closing/closed */
-    }
-  }
+function scheduleReconnect(sessionId: string): void {
+  if (reconnectTimer) return
+  const delay = Math.min(15_000, 1000 * 2 ** reconnectAttempt++)
+  reconnectTimer = setTimeout(() => {
+    reconnectTimer = null
+    if (currentSessionId === sessionId) void connectHost(sessionId, true)
+  }, delay)
+}
+
+function endHosting(): void {
+  music = { trackId: null, volume: null, custom: null }
+  ambient.clear()
+  lastInitiative = null
+  battle = null
+  if (reconnectTimer) clearTimeout(reconnectTimer)
+  reconnectTimer = null
+  reconnectAttempt = 0
   socket = null
   currentSessionId = null
   players.clear()
   dmSubscribedCampaignId = null
   liveScene = null
   announceHostingStatus(null)
+}
+
+export function stopSessionHost(): void {
+  const ws = socket
+  endHosting()
+  if (ws) {
+    try {
+      // Ending on purpose: the players are told now, rather than waiting for a DM who isn't coming back.
+      if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ type: 'end-session' }))
+      ws.close()
+    } catch {
+      /* already closing/closed */
+    }
+  }
 }
 
 export async function inviteToSession(
@@ -389,8 +431,8 @@ function playerMap(map: BattleMap, encounter: InitiativeState, userId: string): 
   return mapForPlayer(map, hiddenCombatantIds(encounter.combatants), { combatants: encounter.combatants, userId })
 }
 
-/** The DM changed a player's hit points in the fight: their own sheet follows. */
-export function pushCharacterHp(targetUserId: string, hp: { currentHp?: number; tempHp?: number }): void {
+/** The DM changed a player's hit points, conditions or death saves in the fight: their own sheet follows. */
+export function pushCharacterHp(targetUserId: string, hp: SheetFromFight): void {
   if (!players.has(targetUserId)) return
   const frame: CharacterHpFrame = { type: 'character-hp', ...hp }
   sendToRelay(targetUserId, frame)
@@ -413,7 +455,29 @@ export function broadcastDiceRoll(roll: DiceRollLogEntry, excludeUserId?: string
 }
 
 /** Pushes the DM's Goblin Bard pick to every connected player, table-wide (not scoped to a campaign — music is a "whole session" thing, unlike scene decks). `trackId: null` means "stop." */
+/** The table's sound as it stands, for whoever arrives (or comes back) after it started: what's playing, how loud, the ambience. */
+let music: { trackId: string | null; volume: number | null; custom: { trackId: string; title: string; mimeType: string; dataBase64: string } | null } = { trackId: null, volume: null, custom: null }
+const ambient = new Map<string, { groupId: string; layerId: string; level: number }>()
+
+/** A player just arrived at the table: the music, ambience, scene and fight as they are now, not from the next change. */
+function catchUp(userId: string, campaignId: string): void {
+  if (music.custom && music.custom.trackId === music.trackId) sendMusicTrackData([userId], music.custom)
+  if (music.trackId) sendToRelay(userId, { type: 'music-changed', trackId: music.trackId, fadeMs: 1000 } satisfies MusicChangedFrame)
+  if (music.volume !== null) sendToRelay(userId, { type: 'music-volume-changed', volume: music.volume } satisfies MusicVolumeChangedFrame)
+  for (const a of ambient.values()) sendToRelay(userId, { type: 'ambient-level-changed', ...a, fadeMs: 1000 } satisfies AmbientLevelChangedFrame)
+  if (liveScene?.campaignId === campaignId) {
+    sendToRelay(userId, { type: 'scene-changed', campaignId, deckId: liveScene.deckId, sceneIndex: liveScene.sceneIndex } satisfies SceneChangedFrame)
+  }
+  if (lastInitiative) sendToRelay(userId, { type: 'initiative', state: sanitizeForPlayer(lastInitiative, userId) } satisfies InitiativeFrame)
+  if (battle) {
+    const map = playerMap(battle.map, battle.encounter, userId)
+    seenTokens.set(userId, new Set(Object.keys(map.tokens)))
+    sendToRelay(userId, { type: 'battle-map', map } satisfies BattleMapFrame)
+  }
+}
+
 export function broadcastMusic(trackId: string | null, fadeMs: number): void {
+  music = { ...music, trackId }
   const frame: MusicChangedFrame = { type: 'music-changed', trackId, fadeMs }
   for (const p of players.values()) sendToRelay(p.userId, frame)
 }
@@ -425,22 +489,31 @@ const MUSIC_CHUNK_BASE64_CHARS = 500_000
 
 /** Sends a DM-local custom track's actual audio to every connected player, split into MusicTrackChunkFrame pieces — call this immediately before broadcastMusic() for that same trackId (see MusicTrackChunkFrame's doc comment on why order matters here). */
 export function broadcastMusicTrackData(trackId: string, title: string, mimeType: string, dataBase64: string): void {
+  music = { ...music, custom: { trackId, title, mimeType, dataBase64 } }
+  sendMusicTrackData([...players.keys()], music.custom!)
+}
+
+function sendMusicTrackData(userIds: string[], track: { trackId: string; title: string; mimeType: string; dataBase64: string }): void {
+  const { trackId, title, mimeType, dataBase64 } = track
   const total = Math.max(1, Math.ceil(dataBase64.length / MUSIC_CHUNK_BASE64_CHARS))
   for (let index = 0; index < total; index++) {
     const chunkBase64 = dataBase64.slice(index * MUSIC_CHUNK_BASE64_CHARS, (index + 1) * MUSIC_CHUNK_BASE64_CHARS)
     const frame: MusicTrackChunkFrame = { type: 'music-track-chunk', trackId, title, mimeType, index, total, chunkBase64 }
-    for (const p of players.values()) sendToRelay(p.userId, frame)
+    for (const id of userIds) sendToRelay(id, frame)
   }
 }
 
 /** Pushes a Goblin Bard volume change to every connected player, table-wide — same "whole session" scope as broadcastMusic. */
 export function broadcastMusicVolume(volume: number): void {
+  music = { ...music, volume }
   const frame: MusicVolumeChangedFrame = { type: 'music-volume-changed', volume }
   for (const p of players.values()) sendToRelay(p.userId, frame)
 }
 
 /** Pushes one Ambient layer's level change to every connected player, table-wide — same "whole session" scope as broadcastMusic. */
 export function broadcastAmbientLevel(groupId: string, layerId: string, level: number, fadeMs: number): void {
+  if (level > 0) ambient.set(`${groupId}/${layerId}`, { groupId, layerId, level })
+  else ambient.delete(`${groupId}/${layerId}`)
   const frame: AmbientLevelChangedFrame = { type: 'ambient-level-changed', groupId, layerId, level, fadeMs }
   for (const p of players.values()) sendToRelay(p.userId, frame)
 }
@@ -635,6 +708,19 @@ function handleFrame(raw: WebSocket.RawData): void {
     })
 }
 
+/** A player's sheet as it arrives: the homebrew packs it carries (see withCarriedPacks) are checked, and bad ones dropped. */
+function readSyncedSheet(raw: unknown): CharacterSheet | null {
+  if (typeof raw !== 'object' || raw === null) return null
+  const sheet = raw as SheetWithPacks<CharacterSheet>
+  if (!Array.isArray(sheet.carriedPacks)) return sheet
+  // Checked against the pack schema, as a stored pack is (and remembered, so the same packs on every edit cost nothing).
+  const packs = sheet.carriedPacks
+    .slice(0, 20)
+    .map((input) => readStoredPack(JSON.stringify(input)))
+    .filter((pack): pack is ContentPack => pack !== null)
+  return { ...sheet, carriedPacks: packs } as CharacterSheet
+}
+
 function fromService<T>(reqId: string, result: ServiceResult<T>): ResponseFrame {
   return result.ok ? { reqId, ok: true, data: result.data } : { reqId, ok: false, error: result.error }
 }
@@ -794,6 +880,8 @@ async function dispatch(userId: string, username: string, frame: RequestFrame): 
         if (nextCampaignId && liveScene?.campaignId === nextCampaignId && campaignService.markSceneSeen(db, nextCampaignId, liveScene.deckId, liveScene.sceneIndex, [userId])) broadcastCampaignChanged(nextCampaignId)
         if (previous) broadcastPresence(previous)
         if (nextCampaignId) broadcastPresence(nextCampaignId)
+        // Arriving (or back after a dropped connection): anything sent while they weren't here didn't reach them.
+        if (nextCampaignId && previous !== nextCampaignId) catchUp(userId, nextCampaignId)
       }
       return { reqId: frame.reqId, ok: true, data: undefined }
     }
@@ -808,7 +896,7 @@ async function dispatch(userId: string, username: string, frame: RequestFrame): 
     case 'characters.sync': {
       const player = players.get(userId)
       if (player) {
-        const character = (p.character ?? null) as CharacterSheet | null
+        const character = readSyncedSheet(p.character)
         player.character = character
         if (dmWindow) dmWindow.webContents.send('ws:player-character', { userId, character })
       }

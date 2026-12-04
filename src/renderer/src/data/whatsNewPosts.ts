@@ -53,6 +53,25 @@ export interface WhatsNewPost {
 /** Newest first. Each version's post shows once you're running that version (it needs a CHANGELOG entry too). */
 export const WHATS_NEW_POSTS: WhatsNewPost[] = [
   {
+    version: '0.19.1',
+    title: 'Everyone at the table sees the same thing',
+    intro: 'Fixes from our first nights playing online.',
+    sections: [
+      {
+        heading: 'One fight, the same everywhere',
+        body: 'Changing a player’s hit points in the fight no longer makes them flicker back and forth. Conditions and death saves now go both ways between the DM’s tracker and your sheet. And if your character uses your own homebrew pack, your sheet now brings it to the table, so the DM sees the same AC and hit points you do.'
+      },
+      {
+        heading: 'Connections that come back',
+        body: 'If your connection drops, NoteGoblin reconnects by itself and catches you up: the fight, the music, the scene and the chat. If the DM’s connection drops, the table waits a couple of minutes for them instead of ending the game. And the DM’s fight survives closing the app, initiative and all.'
+      },
+      {
+        heading: 'Enemies keep their secrets',
+        body: 'Players no longer see how hurt an enemy is, not on the map, not when they point at it, and not in the turn order. You only see that it’s down.'
+      }
+    ]
+  },
+  {
     version: '0.19.0',
     title: 'The 2024 rules for spells, monsters and magic items',
     intro: 'The Codex catches up with the 2024 rules.',

@@ -29,6 +29,7 @@ import type {
   QuestRewardFrame
 } from '@server/relay/sessionProtocol'
 import { MAX_HANDOUT_CHARS, parseHandout, type ApiResult } from '@shared/ipc'
+import { readSheetFromFight } from '@shared/encounter'
 
 /**
  * Player side of a joined session — opens one WS to the relay's session
@@ -63,6 +64,50 @@ export function getJoinedSessionId(): string | null {
   return currentSessionId
 }
 
+/**
+ * Pings the relay every 20s (a quiet connection gets dropped by networks along the way), and closes the connection
+ * when nothing has come back for 50s: a dead connection can otherwise look open for many minutes. Returns the stop.
+ */
+export function keepAlive(ws: WebSocket): () => void {
+  let lastHeard = Date.now()
+  ws.on('message', () => {
+    lastHeard = Date.now()
+  })
+  const timer = setInterval(() => {
+    if (ws.readyState !== WebSocket.OPEN) return
+    if (Date.now() - lastHeard > 50_000) {
+      const w = ws as WebSocket & { terminate?: () => void }
+      if (typeof w.terminate === 'function') w.terminate()
+      else ws.close()
+      return
+    }
+    ws.send(JSON.stringify({ type: 'ping' }))
+  }, 20_000)
+  return () => clearInterval(timer)
+}
+
+/** Who you are at the table, as last told to the DM: said again after a reconnect, or when the DM's connection is back. */
+const ANNOUNCED: RequestKind[] = ['presence.subscribe', 'presence.selectCharacter', 'characters.sync']
+const announced = new Map<RequestKind, unknown>()
+let rejoin: { sessionId: string; token: string; username: string; self: boolean } | null = null
+let rejoinTimer: NodeJS.Timeout | null = null
+/** How long a dropped player keeps trying to get back to the table before giving up. */
+const REJOIN_FOR_MS = 3 * 60_000
+
+export type SessionStatus = 'reconnecting' | 'dm-away' | 'connected'
+
+function setStatus(status: SessionStatus): void {
+  clientWindow?.webContents.send('session:status', status)
+}
+
+/** Back at the table (or the DM is): say who you are again, and have this campaign's lists fetched fresh. */
+function reannounce(): void {
+  for (const kind of ANNOUNCED) if (announced.has(kind)) void sendRequest(kind, announced.get(kind))
+  const sub = announced.get('presence.subscribe') as { campaignId?: string } | undefined
+  if (sub?.campaignId) clientWindow?.webContents.send('ws:campaign-changed', { sessionId: currentSessionId, campaignId: sub.campaignId })
+  setStatus('connected')
+}
+
 export function joinSession(
   sessionId: string,
   relayToken: string,
@@ -73,12 +118,19 @@ export function joinSession(
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   leaveSession()
   clientWindow = window
+  rejoin = { sessionId, token: relayToken, username: relayUsername, self }
+  return connect(sessionId, window, null)
+}
 
+/** `since`: when the connection dropped, if this is getting back to the table after it. */
+function connect(sessionId: string, window: BrowserWindow, since: number | null): Promise<{ ok: true } | { ok: false; error: string }> {
+  const { token: relayToken, username: relayUsername, self } = rejoin!
   return new Promise((resolve) => {
     const ws = new WebSocket(
       `${wsUrl(sessionId)}?token=${encodeURIComponent(relayToken)}&role=player&username=${encodeURIComponent(relayUsername)}${self ? '&self=1' : ''}`
     )
     let settled = false
+    const stopBeat = keepAlive(ws)
 
     // The WS handshake completing (and this 'open' handler firing) does NOT
     // mean the relay accepted us as a session participant — an invite check
@@ -101,20 +153,37 @@ export function joinSession(
         if (typeof message === 'object' && message !== null && (message as { type?: unknown }).type === 'session-ready') {
           settled = true
           resolve({ ok: true })
+          if (since !== null) reannounce()
         }
         return
       }
       handleFrame(raw)
     })
-    ws.on('close', (code) => {
+    ws.on('close', (code: number) => {
+      stopBeat()
       const wasActive = settled && socket === ws
       if (socket === ws) {
         socket = null
-        currentSessionId = null
         failAllPending('Disconnected from the DM.')
       }
-      if (!settled) {
-        settled = true
+      const still = currentSessionId === sessionId && rejoin?.sessionId === sessionId
+      if (!settled) settled = true
+      // Ended for real: the DM left (or stopped), removed you, or you weren't invited.
+      const final = code === 4002 || code === 4005 || code === 4003
+      if (still && (wasActive || since !== null) && !final) {
+        // A dropped connection (a phone going to sleep, wifi changing): back to the table by itself, for a while.
+        const start = since ?? Date.now()
+        if (Date.now() - start < REJOIN_FOR_MS) {
+          setStatus('reconnecting')
+          if (rejoinTimer) clearTimeout(rejoinTimer)
+          rejoinTimer = setTimeout(() => {
+            rejoinTimer = null
+            if (currentSessionId === sessionId) void connect(sessionId, window, start)
+          }, Math.min(10_000, 1000 * 2 ** Math.min(4, Math.floor((Date.now() - start) / 5000))))
+          return
+        }
+      }
+      if (since === null && !wasActive) {
         resolve({
           ok: false,
           error:
@@ -124,17 +193,21 @@ export function joinSession(
                 ? "Couldn't check your account. Try joining again."
                 : 'Could not join that session.'
         })
-      } else if (wasActive) {
-        // A drop after a successful join is not something a pending request
-        // will surface — push it so the renderer can leave the session view
-        // instead of sitting on a campaign it's no longer actually connected to.
+        if (currentSessionId === sessionId) currentSessionId = null
+        return
+      }
+      if (still) {
+        // A drop that's over is not something a pending request will surface — push it so the renderer can leave
+        // the session view instead of sitting on a campaign it's no longer actually connected to.
+        currentSessionId = null
         window.webContents.send('session:disconnected', {
           reason: code === 4002 ? 'dm-left' : code === 4005 ? 'kicked' : 'connection-lost'
         })
       }
     })
     ws.on('error', () => {
-      if (!settled) {
+      // A rejoin attempt failing is handled by 'close' (it tries again); only a first join answers here.
+      if (!settled && since === null) {
         settled = true
         resolve({ ok: false, error: 'Could not reach the relay.' })
       }
@@ -143,6 +216,10 @@ export function joinSession(
 }
 
 export function leaveSession(): void {
+  rejoin = null
+  if (rejoinTimer) clearTimeout(rejoinTimer)
+  rejoinTimer = null
+  announced.clear()
   if (socket) {
     try {
       socket.close()
@@ -166,6 +243,8 @@ function failAllPending(error: string): void {
 }
 
 export function sendRequest<T>(kind: RequestKind, payload: unknown): Promise<ApiResult<T>> {
+  // Kept even while reconnecting: the latest is what's said again once back.
+  if (ANNOUNCED.includes(kind)) announced.set(kind, payload)
   if (!socket || socket.readyState !== WebSocket.OPEN) {
     return Promise.resolve({ ok: false, error: 'Not connected to a session.' })
   }
@@ -200,6 +279,10 @@ function handleFrame(raw: WebSocket.RawData): void {
     return
   }
   if (typeof message !== 'object' || message === null) return
+  // The relay's own news about the DM's connection (relay/src/session.ts).
+  const relayType = (message as { type?: unknown }).type
+  if (relayType === 'dm-away') return setStatus('dm-away')
+  if (relayType === 'dm-back') return reannounce()
   const outer = message as { payload?: unknown }
   if (typeof outer.payload !== 'object' || outer.payload === null) return
   const payload = outer.payload as { reqId?: unknown; type?: unknown }
@@ -352,7 +435,7 @@ function handleFrame(raw: WebSocket.RawData): void {
   }
   if (payload.type === 'character-hp' && clientWindow) {
     const frame = payload as CharacterHpFrame
-    clientWindow.webContents.send('ws:character-hp', { currentHp: frame.currentHp, tempHp: frame.tempHp })
+    clientWindow.webContents.send('ws:character-hp', readSheetFromFight(frame))
   }
   if (payload.type === 'force-roll' && clientWindow) {
     const frame = payload as ForceRollFrame

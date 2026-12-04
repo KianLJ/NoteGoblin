@@ -4,7 +4,7 @@
 import type { Ability, CharacterSheetData, SkillName } from './dnd5e'
 import type { AdminAccountSummary, FriendRequest, FriendSummary, RelayMessage, RelayNotification, RelayStatus, WhisperThread } from './relay'
 import type { BusyBlock, PlanAnswer, PlannerState, PlanView, SessionPlan } from './planner'
-import type { InitiativeState, PlayerVisibleInitiativeState } from './encounter'
+import type { InitiativeState, PlayerVisibleInitiativeState, SheetFromFight } from './encounter'
 import type { DiceRollLogEntry } from './dice'
 import type { CalendarConfig } from './calendar'
 import type { BoardActor, BoardChange, CampaignBoards } from './boards'
@@ -342,6 +342,8 @@ export interface AppApi {
     setViewRole: (role: 'dm' | 'player') => Promise<void>
     /** Fires when a joined session drops unexpectedly (DM closed the app, network dropped) — never for a manual `leave()` call. */
     onDisconnected: (callback: (reason: 'dm-left' | 'kicked' | 'connection-lost') => void) => () => void
+    /** The connection to the table dropped and is coming back by itself, or the DM's has (and is waiting for them). */
+    onStatus: (callback: (status: 'reconnecting' | 'dm-away' | 'connected') => void) => () => void
   }
   // Every method here takes an optional trailing `sessionId`: omit it to work
   // directly against the DM's own campaign data (no network/hosting
@@ -606,10 +608,10 @@ export interface AppApi {
     getPlayerCharacter: (userId: string) => Promise<ApiResult<CharacterSheet | null>>
     /** DM-side: fires whenever a connected player's synced character changes — selection, an edit, or them disconnecting (character: null). Only meaningful while hosting. */
     onPlayerCharacterChanged: (callback: (update: PlayerCharacterUpdate) => void) => () => void
-    /** DM-side, while hosting: a player's hit points changed in the fight — their own sheet takes the new numbers. */
-    setPlayerHp: (userId: string, hp: { currentHp?: number; tempHp?: number }) => Promise<void>
-    /** Player-side: the DM changed your hit points in the fight (see setPlayerHp). */
-    onHpFromDm: (callback: (hp: { currentHp?: number; tempHp?: number }) => void) => () => void
+    /** DM-side, while hosting: a player's hit points, conditions or death saves changed in the fight — their own sheet takes them. */
+    setPlayerHp: (userId: string, hp: SheetFromFight) => Promise<void>
+    /** Player-side: the DM changed your hit points, conditions or death saves in the fight (see setPlayerHp). */
+    onHpFromDm: (callback: (hp: SheetFromFight) => void) => () => void
   }
   // Live "who's here" for a campaign. Only meaningful once you're hosting or
   // have joined a session — sessionId identifies which one.

@@ -1703,13 +1703,15 @@ function Token({ c, t, turn, selected, blocked, glide }: { c: Combatant; t: MapT
       .map((w) => w[0]!.toUpperCase())
       .join('') || '?'
   const frac = Math.max(0, Math.min(1, c.currentHp / Math.max(1, c.maxHp)))
+  // maxHp 0: a player's view of an enemy, whose health they don't get to know (PlayerCombatView's asCombatant).
+  const healthKnown = c.maxHp > 0
   const r = small / 2 - 3
   const len = 2 * Math.PI * r
   // Rings round the whole token (an oval for a long one).
   const ring = (pad: number, props: React.SVGProps<SVGEllipseElement>): JSX.Element => <ellipse cx={cx} cy={cy} rx={size / 2 + pad} ry={height / 2 + pad} fill="none" {...props} />
   return (
     <g data-token={c.id} style={{ cursor: 'grab', transform: `translate(${t.x * CELL}px, ${t.y * CELL}px)`, transition: glide ? 'transform 0.16s linear' : 'none' }} opacity={dead ? 0.45 : c.hidden ? 0.55 : 1}>
-      <title>{`${c.name} — ${c.currentHp}/${c.maxHp} HP, AC ${c.ac}${c.hidden ? ' (hidden from players)' : ''}`}</title>
+      <title>{healthKnown ? `${c.name} — ${c.currentHp}/${c.maxHp} HP, AC ${c.ac}${c.hidden ? ' (hidden from players)' : ''}` : c.name}</title>
       {c.hidden && ring(4, { stroke: 'var(--text-muted)', strokeWidth: 2, strokeDasharray: '3 4' })}
       {turn && ring(2, { stroke: 'var(--accent)', strokeWidth: 3 })}
       {selected && ring(6, { stroke: 'var(--text-primary)', strokeWidth: 1.5, strokeDasharray: '4 3' })}
@@ -1719,7 +1721,7 @@ function Token({ c, t, turn, selected, blocked, glide }: { c: Combatant; t: MapT
       ) : (
         <ellipse cx={cx} cy={cy} rx={size / 2 - 5} ry={height / 2 - 5} fill={color} stroke={blocked ? 'var(--danger)' : 'rgba(0,0,0,0.55)'} strokeWidth={2} />
       )}
-      {!dead && <circle cx={cx} cy={cy} r={r} fill="none" stroke={frac > 0.5 ? 'var(--success)' : frac > 0.25 ? 'var(--accent)' : 'var(--danger)'} strokeWidth={3} strokeDasharray={`${len * frac} ${len}`} transform={`rotate(-90 ${cx} ${cy})`} />}
+      {!dead && healthKnown && <circle cx={cx} cy={cy} r={r} fill="none" stroke={frac > 0.5 ? 'var(--success)' : frac > 0.25 ? 'var(--accent)' : 'var(--danger)'} strokeWidth={3} strokeDasharray={`${len * frac} ${len}`} transform={`rotate(-90 ${cx} ${cy})`} />}
       <text x={cx} y={cy + 5} textAnchor="middle" fill="#fff" fontSize={Math.min(16, 10 + Math.min(tokenW(t), tokenH(t)) * 3)} fontWeight={700} pointerEvents="none">
         {dead ? 'X' : initials}
       </text>

@@ -7,6 +7,20 @@ export interface ChangelogEntry {
 /** Newest first. Add a new entry here whenever package.json's version is bumped — VersionBadge/Changelog render straight from this list, so a future release just means a new entry at the top. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.19.1',
+    title: 'Everyone at the table sees the same thing',
+    highlights: [
+      'Hit points no longer flicker back and forth when the DM changes them in the fight',
+      'Conditions and death saves now go both ways between the DM’s tracker and your sheet',
+      'Your sheet brings its homebrew packs to the table, so the DM sees the AC, hit points and darkvision your sheet shows',
+      'A dropped connection comes back by itself; when the DM’s drops, players wait a couple of minutes for them instead of being sent away',
+      'Players no longer see an enemy’s health, on the map or anywhere else',
+      'The DM’s fight is kept when the app closes: reopen it and the turn order, initiative and hit points are still there',
+      'Joining (or coming back) mid-session brings the music, ambience, scene and fight as they are now',
+      'Shields +1, +2 and +3 add their AC, and a renamed campaign shows its new name to players'
+    ]
+  },
+  {
     version: '0.19.0',
     title: 'The 2024 rules for spells, monsters and magic items',
     highlights: [

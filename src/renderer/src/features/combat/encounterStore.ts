@@ -132,6 +132,32 @@ export const canUndoBattleMap = (): boolean => past.length > 0
 export const canRedoBattleMap = (): boolean => future.length > 0
 
 /** The encounter and its setter — a drop-in for useState<InitiativeState>. */
+/**
+ * The fight as it stands, kept per campaign on this computer: closing the app (to re-host, or after a crash) used to
+ * lose it all, every rolled initiative, hit point and the round, leaving the DM to roll it again.
+ */
+const fightKey = (campaignId: string): string => `notegoblin:fight:${campaignId}`
+
+export function saveFight(campaignId: string, state: InitiativeState): void {
+  try {
+    if (state.combatants.length) localStorage.setItem(fightKey(campaignId), JSON.stringify(state))
+    else localStorage.removeItem(fightKey(campaignId))
+  } catch {
+    /* best effort: the fight still runs */
+  }
+}
+
+/** The campaign's saved fight, when the tracker is empty (a fight already running is never replaced). */
+export function restoreFight(campaignId: string): void {
+  if (encounter.combatants.length) return
+  try {
+    const saved = JSON.parse(localStorage.getItem(fightKey(campaignId)) ?? 'null') as InitiativeState | null
+    if (saved && Array.isArray(saved.combatants) && saved.combatants.length) setEncounter({ ...emptyInitiativeState(), ...saved })
+  } catch {
+    /* unreadable: start empty */
+  }
+}
+
 export function useEncounter(): [InitiativeState, typeof setEncounter] {
   return [useSyncExternalStore(subscribe, () => encounter), setEncounter]
 }

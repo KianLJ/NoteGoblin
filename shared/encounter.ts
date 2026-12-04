@@ -151,7 +151,8 @@ export interface PlayerVisibleCombatant {
   /** Real numbers for a player combatant (and the party's own vehicle); null for a monster or enemy vehicle (see `injury` instead). */
   currentHp: number | null
   maxHp: number | null
-  injury: InjuryLevel
+  /** How hurt a fellow player (or the party's vehicle) looks; null for an enemy: players get no read on an enemy's health, only that it's down. */
+  injury: InjuryLevel | null
   dead: boolean
   isSelf: boolean
   /** A fellow player's relay userId (never set for anything else), so their sheet can be looked at from the Combat tab. */
@@ -230,7 +231,7 @@ export function sanitizeForPlayer(state: InitiativeState, viewerUserId: string):
         initiative: known ? c.initiative : null,
         currentHp: known ? c.currentHp : null,
         maxHp: known ? c.maxHp : null,
-        injury: injuryLevel(c.currentHp, c.maxHp),
+        injury: known ? injuryLevel(c.currentHp, c.maxHp) : null,
         dead: c.currentHp <= 0,
         isSelf,
         ...(c.kind === 'player' && c.userId ? { userId: c.userId } : {}),
@@ -377,4 +378,86 @@ export const DIFFICULTY_LABELS: Record<Difficulty, string> = {
   medium: 'Medium',
   hard: 'Hard',
   deadly: 'Deadly'
+}
+
+/**
+ * Whether a sheet's hit points are the echo of ones the fight sent (`pending`, oldest first): if so, what's still
+ * pending after it (the echo and anything sent before it are done), else null. An echo is never news: applying it
+ * would put the fight back to a value it has moved on from (typing "15" sends 1, then 15; the 1 coming back flickered).
+ */
+export function takeEcho<T>(pending: T[], hp: T): T[] | null {
+  const i = pending.indexOf(hp)
+  return i < 0 ? null : pending.slice(i + 1)
+}
+
+/** The SRD conditions a character sheet keeps (activeConditions' ids; exhaustion has its own level), as the fight names them. */
+const SHEET_CONDITIONS = ['blinded', 'charmed', 'deafened', 'frightened', 'grappled', 'incapacitated', 'invisible', 'paralyzed', 'petrified', 'poisoned', 'prone', 'restrained', 'stunned', 'unconscious']
+const conditionName = (id: string): string => id[0].toUpperCase() + id.slice(1)
+const EXHAUSTION = /^Exhaustion (\d)$/
+
+/** What the sheet's conditions are in the fight: "Poisoned", "Exhaustion 2". */
+export function sheetConditionsInFight(activeConditions: { id: string }[] | undefined, exhaustionLevel: number): string[] {
+  const names = (activeConditions ?? []).filter((c) => SHEET_CONDITIONS.includes(c.id)).map((c) => conditionName(c.id))
+  return [...new Set(names)].concat(exhaustionLevel > 0 ? [`Exhaustion ${exhaustionLevel}`] : [])
+}
+
+/** Whether a status in the fight is one the sheet keeps too (the rest, like Concentrating, are the fight's own). */
+export function isSheetCondition(status: string): boolean {
+  return EXHAUSTION.test(status) || SHEET_CONDITIONS.includes(status.toLowerCase())
+}
+
+/** The fight's statuses with the sheet's conditions in place of the ones it had. */
+export function withSheetConditions(statusEffects: string[], fromSheet: string[]): string[] {
+  return [...statusEffects.filter((s) => !isSheetCondition(s)), ...fromSheet]
+}
+
+/** The fight's conditions for the sheet: its activeConditions (keeping any the fight doesn't know, a homebrew one) and exhaustion. */
+export function fightConditionsForSheet(statusEffects: string[], sheetActive: { id: string; level?: number }[] | undefined): { activeConditions: { id: string; level?: number }[]; exhaustionLevel: number } {
+  const ids = statusEffects.filter((s) => SHEET_CONDITIONS.includes(s.toLowerCase())).map((s) => s.toLowerCase())
+  const exhaustion = statusEffects.map((s) => EXHAUSTION.exec(s)).find(Boolean)
+  return {
+    activeConditions: [...(sheetActive ?? []).filter((c) => c.id !== 'exhaustion' && !SHEET_CONDITIONS.includes(c.id)), ...[...new Set(ids)].map((id) => ({ id }))],
+    exhaustionLevel: exhaustion ? Number(exhaustion[1]) : 0
+  }
+}
+
+/** A list of conditions compared as a set: the same ones in another order are no change. */
+export const conditionsKey = (list: string[]): string => [...list].sort().join('|')
+
+/** The fight's conditions that a sheet keeps too, named as sheetConditionsInFight names them. */
+export function fightSheetConditions(statusEffects: string[]): string[] {
+  return statusEffects.filter(isSheetCondition).map((s) => (EXHAUSTION.test(s) ? s : conditionName(s.toLowerCase())))
+}
+
+/** What the DM's fight changes on a player's sheet: hit points, conditions, death saves. */
+export interface SheetFromFight {
+  currentHp?: number
+  tempHp?: number
+  activeConditions?: { id: string; level?: number }[]
+  exhaustionLevel?: number
+  deathSaves?: DeathSaves
+}
+
+/** A SheetFromFight as it arrives from the DM: only well-formed fields kept. */
+export function readSheetFromFight(raw: unknown): SheetFromFight {
+  const r = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>
+  const int = (v: unknown, min: number, max: number): number | undefined => (typeof v === 'number' && Number.isInteger(v) && v >= min && v <= max ? v : undefined)
+  const out: SheetFromFight = {}
+  const currentHp = int(r.currentHp, -10_000, 100_000)
+  const tempHp = int(r.tempHp, 0, 100_000)
+  const exhaustionLevel = int(r.exhaustionLevel, 0, 10)
+  if (currentHp !== undefined) out.currentHp = currentHp
+  if (tempHp !== undefined) out.tempHp = tempHp
+  if (exhaustionLevel !== undefined) out.exhaustionLevel = exhaustionLevel
+  if (Array.isArray(r.activeConditions)) {
+    out.activeConditions = r.activeConditions
+      .slice(0, 50)
+      .filter((c): c is { id: string; level?: unknown } => typeof c === 'object' && c !== null && typeof (c as { id?: unknown }).id === 'string' && (c as { id: string }).id.length <= 80)
+      .map((c) => ({ id: c.id, ...(int(c.level, 1, 10) !== undefined ? { level: c.level as number } : {}) }))
+  }
+  const ds = r.deathSaves as Record<string, unknown> | undefined
+  const successes = int(ds?.successes, 0, 3)
+  const failures = int(ds?.failures, 0, 3)
+  if (successes !== undefined && failures !== undefined) out.deathSaves = { successes, failures }
+  return out
 }

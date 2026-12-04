@@ -249,6 +249,11 @@ const MAGIC_ITEM_EFFECTS: Record<string, Effect[]> = {
     { do: { kind: 'grantAttack', attack: { id: 'demon-armor-claws', name: 'Unarmed Strike (Demon Armor)', range: 'melee', abilities: ['str'], damage: '1d8', damageType: 'Slashing' } } },
     ...attackBonus(1, { attackIds: ['demon-armor-claws'] })
   ],
+  // The magic Shield is the shield: its own +2 and the bonus (carried instead of a plain Shield, not with one).
+  'shield-1': [ac(3), note('Includes the Shield’s own +2 bonus to AC.')],
+  'shield-2': [ac(4), note('Includes the Shield’s own +2 bonus to AC.')],
+  'shield-3': [ac(5), note('Includes the Shield’s own +2 bonus to AC.')],
+  'arrow-catching-shield': [note('+2 bonus to Armor Class against ranged attack rolls.')],
   'spellguard-shield': [note('Advantage on saving throws against spells and other magical effects; spell attacks have disadvantage against you.')],
 
   // Weapons

@@ -74,14 +74,15 @@ describe('vehicles in the Workshop', () => {
 })
 
 describe('vehicles in initiative', () => {
-  it('shows players the party ship’s real hit points, and an enemy ship only as an injury level', async () => {
+  it('shows players the party ship’s real hit points, and nothing of an enemy ship’s health', async () => {
     const { emptyCombatant, emptyInitiativeState, sanitizeForPlayer } = await import('@shared/encounter')
     const ship = (id: string, party: boolean) => ({ id, name: id, kind: 'vehicle' as const, initiative: 10, maxHp: 200, currentHp: 120, ac: 15, vehicleId: id, party, ...emptyCombatant() })
     const seen = sanitizeForPlayer({ ...emptyInitiativeState(), combatants: [ship('ours', true), ship('theirs', false)] }, 'u1').combatants
     const ours = seen.find((c) => c.id === 'ours')!
     const theirs = seen.find((c) => c.id === 'theirs')!
     expect([ours.currentHp, ours.maxHp, ours.initiative]).toEqual([120, 200, 10])
-    expect([theirs.currentHp, theirs.maxHp, theirs.initiative]).toEqual([null, null, null])
+    expect([theirs.currentHp, theirs.maxHp, theirs.initiative, theirs.injury]).toEqual([null, null, null, null])
+    expect(ours.injury).toBe('moderate')
   })
 })
 

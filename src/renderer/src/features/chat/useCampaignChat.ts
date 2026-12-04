@@ -16,6 +16,9 @@ import { playSfx } from '../audio/soundEffects'
 export function useCampaignChat(campaignId: string | null, sessionId: string | null) {
   const [messages, setMessages] = useState<Message[]>([])
   const [error, setError] = useState<string | null>(null)
+  // Back at the table after a dropped connection: what was said meanwhile never arrived, so the chat is fetched again.
+  const [reconnects, setReconnects] = useState(0)
+  useEffect(() => window.goblin.sessions.onStatus((status) => status === 'connected' && setReconnects((n) => n + 1)), [])
 
   useEffect(() => {
     if (!campaignId) {
@@ -31,7 +34,7 @@ export function useCampaignChat(campaignId: string | null, sessionId: string | n
     return () => {
       cancelled = true
     }
-  }, [campaignId, sessionId])
+  }, [campaignId, sessionId, reconnects])
 
   useEffect(() => {
     if (!campaignId) return

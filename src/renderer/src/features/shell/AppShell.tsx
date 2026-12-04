@@ -4,7 +4,7 @@ import { UndoToast } from '../../ui/UndoToast'
 import { ShortcutSheet } from '../../ui/ShortcutSheet'
 import { GoblinLoader } from '../../ui/GoblinLoader'
 import { setBrowserAccount } from '../browser/browserAccount'
-import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { ModeToggle, type Mode } from './ModeToggle'
 import { isWebApp } from '../../platform'
@@ -49,6 +49,7 @@ import { ensureSfxBoardListening } from '../audio/sfxBoardEngine'
 import { startAudioLibrarySync } from '../audio/librarySync'
 import type { Campaign, CharacterSheet } from '@shared/ipc'
 import { useApplyActivePacks, useCampaignPacks } from '../content/usePacks'
+import { getActivePacksKey, subscribeActivePacks, withCarriedPacks } from '@shared/content/sheet'
 
 // Loaded the first time they open, so the app starts without their code.
 const Bestiary = lazy(() => import('../bestiary/Bestiary').then((m) => ({ default: m.Bestiary })))
@@ -125,6 +126,9 @@ export function AppShell({ displayName }: AppShellProps): JSX.Element {
   // --- Player side: characters (always available) + the joined session's campaigns/notes ---
   const [joinedSession, setJoinedSession] = useState<{ sessionId: string; label: string } | null>(null)
   const [disconnectMessage, setDisconnectMessage] = useState<string | null>(null)
+  const [tableStatus, setTableStatus] = useState<'reconnecting' | 'dm-away' | 'connected'>('connected')
+  // The packs here changing (the pool arriving after the sheet) changes what a sheet sent to the table carries.
+  const packsKey = useSyncExternalStore(subscribeActivePacks, getActivePacksKey)
   const playerWorkspace = usePlayerWorkspace(joinedSession?.sessionId)
   useCharacterCloudSync(playerWorkspace.characters)
 
@@ -222,6 +226,7 @@ export function AppShell({ displayName }: AppShellProps): JSX.Element {
   // campaign we can no longer actually reach.
   useEffect(() => {
     return window.goblin.sessions.onDisconnected((reason) => {
+      setTableStatus('connected')
       window.goblin.sessions.leave()
       stopMusic()
       setJoinedSession(null)
@@ -229,6 +234,9 @@ export function AppShell({ displayName }: AppShellProps): JSX.Element {
       setTimeout(() => setDisconnectMessage(null), 6000)
     })
   }, [])
+
+  // A dropped connection coming back by itself: said while it does, rather than things just not updating.
+  useEffect(() => window.goblin.sessions.onStatus(setTableStatus), [])
 
   // Auto-open the most recent DM campaign you're actually part of, once per
   // app session. There's no "back" to re-arm this from — once a campaign
@@ -296,8 +304,10 @@ export function AppShell({ displayName }: AppShellProps): JSX.Element {
   // a note tab doesn't clear what the table sees you playing.
   useEffect(() => {
     if (!joinedSession) return
-    window.goblin.characters.syncSelected(joinedSession.sessionId, playerWorkspace.lastActiveCharacter ?? null)
-  }, [joinedSession, playerWorkspace.lastActiveCharacter])
+    // With its homebrew packs: the DM (and everyone else) may not have them, and would work out a different sheet.
+    const character = playerWorkspace.lastActiveCharacter
+    window.goblin.characters.syncSelected(joinedSession.sessionId, character ? withCarriedPacks(character) : null)
+  }, [joinedSession, playerWorkspace.lastActiveCharacter, packsKey])
 
   // Picked once per launch (not re-rolled every idle stretch) so it stays
   // recognizable as "your" line for the session rather than shuffling under you.
@@ -357,7 +367,7 @@ export function AppShell({ displayName }: AppShellProps): JSX.Element {
     if (mode === 'dm' && hostedSessionId) void window.goblin.initiative.broadcast(liveEncounter)
   }, [liveEncounter, mode, hostedSessionId])
 
-  // Player: the DM damaged or healed you in the fight — your sheet takes the new hit points.
+  // Player: the DM damaged or healed you in the fight, or changed your conditions or death saves — your sheet takes them.
   const hpTarget = useRef(playerWorkspace)
   hpTarget.current = playerWorkspace
   useEffect(
@@ -366,8 +376,8 @@ export function AppShell({ displayName }: AppShellProps): JSX.Element {
         const ws = hpTarget.current
         const character = ws.lastActiveCharacter
         if (!character) return
-        const patch = { ...(hp.currentHp !== undefined ? { currentHp: hp.currentHp } : {}), ...(hp.tempHp !== undefined ? { tempHp: hp.tempHp } : {}) }
-        if (Object.keys(patch).length) void ws.saveCharacter(character.id, patch)
+        // Only what came (sessionClient.ts's readSheetFromFight drops anything else): hit points, conditions, death saves.
+        if (Object.keys(hp).length) void ws.saveCharacter(character.id, hp)
       }),
     []
   )
@@ -610,6 +620,11 @@ export function AppShell({ displayName }: AppShellProps): JSX.Element {
         <WindowControls />
       </header>
 
+      {joinedSession && tableStatus !== 'connected' && !disconnectMessage && (
+        <div role="status" style={{ padding: 'var(--space-2) var(--space-5)', background: 'var(--bg-sunken)', color: 'var(--text-secondary)', fontSize: 13, flexShrink: 0 }}>
+          {tableStatus === 'reconnecting' ? 'Connection to the table dropped. Reconnecting…' : 'The DM’s connection dropped. Waiting for them to come back…'}
+        </div>
+      )}
       {disconnectMessage && (
         <div
           style={{

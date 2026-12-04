@@ -1,4 +1,4 @@
-import type { PlayerVisibleInitiativeState } from '@shared/encounter'
+import type { PlayerVisibleInitiativeState, SheetFromFight } from '@shared/encounter'
 import type { DiceRollLogEntry } from '@shared/dice'
 import type { ForceRollRequest, Message } from '@shared/ipc'
 import type { PlayerBattleMap } from '@shared/battleMap'
@@ -151,11 +151,9 @@ export interface ForceRollFrame {
   request: ForceRollRequest
 }
 
-/** The DM changed this player's hit points in a fight (damage, healing) — their own sheet takes the new numbers. */
-export interface CharacterHpFrame {
+/** The DM changed this player's hit points (damage, healing), conditions or death saves in a fight — their own sheet takes them. */
+export interface CharacterHpFrame extends SheetFromFight {
   type: 'character-hp'
-  currentHp?: number
-  tempHp?: number
 }
 
 /**

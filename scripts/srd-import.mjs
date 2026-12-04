@@ -103,7 +103,8 @@ const idFor = (renamed) => {
   const back = Object.fromEntries(Object.entries(renamed).map(([o, n]) => [n, o]))
   return (index) => back[index] ?? index
 }
-const legacy = (entry, nameKey = 'name') => ({ ...entry, [nameKey]: `${entry[nameKey]} (2014)` })
+// Once only: the list read back on a re-run already has the "(2014)" ones.
+const legacy = (entry, nameKey = 'name') => (String(entry[nameKey]).endsWith(' (2014)') ? entry : { ...entry, [nameKey]: `${entry[nameKey]} (2014)` })
 
 // --- Spells -------------------------------------------------------------------
 

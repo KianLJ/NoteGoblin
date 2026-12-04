@@ -27,6 +27,9 @@ function send(connection: Connection, payload: unknown): void {
   connection.send(JSON.stringify(payload))
 }
 
+/** How long players wait for a DM whose connection dropped to come back before the game ends for them. */
+const DM_GRACE_MS = 2 * 60_000
+
 export class Session extends Server<Env> {
   private secret(): string {
     const secret = this.env.RELAY_SECRET
@@ -208,6 +211,10 @@ export class Session extends Server<Env> {
         connection.close(4003, 'Not invited to this session')
         return
       }
+      if (![...this.getConnections<ConnState>('role:dm')].length && (await this.ctx.storage.getAlarm()) === null) {
+        connection.close(4002, 'DM disconnected')
+        return
+      }
     }
 
     connection.setState({ userId: payload.userId, username, role } satisfies ConnState)
@@ -221,9 +228,13 @@ export class Session extends Server<Env> {
     send(connection, { type: 'session-ready' })
 
     if (role === 'player') {
-      for (const dmConn of this.getConnections<ConnState>('role:dm')) {
-        send(dmConn, { type: 'player-connected', userId: payload.userId, username })
-      }
+      const dms = [...this.getConnections<ConnState>('role:dm')]
+      for (const dmConn of dms) send(dmConn, { type: 'player-connected', userId: payload.userId, username })
+      if (!dms.length) send(connection, { type: 'dm-away' })
+    } else {
+      // The DM back (a dropped connection, reconnected): the players who waited carry on, and say who they are again.
+      await this.ctx.storage.deleteAlarm()
+      for (const playerConn of this.getConnections<ConnState>('role:player')) send(playerConn, { type: 'dm-back' })
     }
   }
 
@@ -236,7 +247,18 @@ export class Session extends Server<Env> {
       return
     }
     if (typeof parsed !== 'object' || parsed === null) return
-    const frame = parsed as { to?: unknown; payload?: unknown }
+    const frame = parsed as { to?: unknown; payload?: unknown; type?: unknown }
+    // A keep-alive: networks drop a connection that's quiet for a minute or two (a lull at the table).
+    if (frame.type === 'ping') {
+      send(connection, { type: 'pong' })
+      return
+    }
+    // The DM stopping on purpose: the game's over for everyone now, not after the wait for a dropped DM.
+    if (frame.type === 'end-session' && connection.state.role === 'dm') {
+      void this.ctx.storage.deleteAlarm()
+      for (const playerConn of this.getConnections<ConnState>('role:player')) playerConn.close(4002, 'DM disconnected')
+      return
+    }
 
     if (connection.state.role === 'player') {
       // Players only ever address the DM — the relay doesn't interpret
@@ -259,23 +281,28 @@ export class Session extends Server<Env> {
     }
   }
 
-  onClose(connection: Connection<ConnState>): void {
+  async onClose(connection: Connection<ConnState>): Promise<void> {
+    const others = (tag: string): boolean => [...this.getConnections<ConnState>(tag)].some((c) => c.id !== connection.id)
     if (connection.state?.role === 'player') {
+      // A player who reconnected before their old connection closed is still here: the old one going isn't them leaving.
+      if (others(`user:${connection.state.userId}`)) return
       for (const dmConn of this.getConnections<ConnState>('role:dm')) {
         send(dmConn, { type: 'player-disconnected', userId: connection.state.userId })
       }
       return
     }
 
-    // DM disconnected (app closed, network dropped, etc.) — the session is
-    // unusable without them, so disconnect every connected player too,
-    // rather than leaving their sockets open forwarding requests into a void
-    // that will never respond. Code 4002 lets sessionClient.ts distinguish
-    // this from an ordinary drop and show a clear "DM disconnected" message.
-    if (connection.state?.role === 'dm') {
-      for (const playerConn of this.getConnections<ConnState>('role:player')) {
-        playerConn.close(4002, 'DM disconnected')
-      }
+    // The DM's connection dropped (a network blip, the relay restarting): the players wait for them to reconnect to
+    // this same session, for a couple of minutes, and are told so. Only then is it over (4002, "DM disconnected").
+    // Stopping on purpose ends it at once (end-session, above).
+    if (connection.state?.role === 'dm' && !others('role:dm')) {
+      for (const playerConn of this.getConnections<ConnState>('role:player')) send(playerConn, { type: 'dm-away' })
+      await this.ctx.storage.setAlarm(Date.now() + DM_GRACE_MS)
     }
+  }
+
+  async onAlarm(): Promise<void> {
+    if ([...this.getConnections<ConnState>('role:dm')].length) return
+    for (const playerConn of this.getConnections<ConnState>('role:player')) playerConn.close(4002, 'DM disconnected')
   }
 }
