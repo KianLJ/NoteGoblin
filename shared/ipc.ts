@@ -576,6 +576,8 @@ export interface AppApi {
      * pack with errors isn't stored. Campaign copies never change here.
      */
     save: (pack: unknown, previousId?: string) => Promise<ApiResult<PackSaveResult>>
+    /** The library changed from elsewhere (a pack added, updated or removed on another device). */
+    onChanged: (callback: () => void) => () => void
   }
   // The packs a campaign uses. Every member can list them (a player's goes
   // to the DM over the session); enable/disable are DM-only and local to the

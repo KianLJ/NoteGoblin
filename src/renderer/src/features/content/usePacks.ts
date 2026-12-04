@@ -29,7 +29,11 @@ export function useLibraryPacks(): { packs: LibraryPack[] | null; error: string 
     refresh()
     const onChange = (): void => refresh()
     window.addEventListener(LIBRARY_CHANGED, onChange)
-    return () => window.removeEventListener(LIBRARY_CHANGED, onChange)
+    const offElsewhere = window.goblin.packs.onChanged?.(onChange)
+    return () => {
+      window.removeEventListener(LIBRARY_CHANGED, onChange)
+      offElsewhere?.()
+    }
   }, [])
 
   return { packs, error, refresh }

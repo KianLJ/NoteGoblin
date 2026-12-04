@@ -7,6 +7,16 @@ export interface ChangelogEntry {
 /** Newest first. Add a new entry here whenever package.json's version is bumped — VersionBadge/Changelog render straight from this list, so a future release just means a new entry at the top. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.20.0',
+    title: 'Your homebrew, everywhere',
+    highlights: [
+      'Your homebrew pack library is kept in your account: the web app has it, and so does every computer you sign in on',
+      'On the web you can now import, export, edit and remove packs, and your characters use them even outside a session',
+      'Fixed private notes showing twice after 0.19.2 moved them into your character, and “Note not found” when deleting the extra copy',
+      'On a phone held upright, the account menu, messages and planner open below the top bar instead of being cut off'
+    ]
+  },
+  {
     version: '0.19.2',
     title: 'Your notes, your quests',
     highlights: [

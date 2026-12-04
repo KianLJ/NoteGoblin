@@ -35,18 +35,19 @@ export class PackLibraryRepo {
     return row ? readStoredPack(row.pack_json) : null
   }
 
-  /** Adds a pack, or replaces the one with the same id (an update). The pack must already be validated. */
-  save(identityId: string, pack: ContentPack): void {
+  /** Adds a pack, or replaces the one with the same id (an update). The pack must already be validated. `updatedAt`: a copy from your account keeps its time (default now). */
+  save(identityId: string, pack: ContentPack, updatedAt?: string): void {
+    const at = updatedAt ?? new Date().toISOString()
     this.db
       .prepare(
-        `INSERT INTO content_packs (identity_id, pack_id, name, version, pack_json) VALUES (?, ?, ?, ?, ?)
+        `INSERT INTO content_packs (identity_id, pack_id, name, version, pack_json, updated_at) VALUES (?, ?, ?, ?, ?, ?)
          ON CONFLICT (identity_id, pack_id) DO UPDATE SET
            name = excluded.name,
            version = excluded.version,
            pack_json = excluded.pack_json,
-           updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`
+           updated_at = excluded.updated_at`
       )
-      .run(identityId, pack.id, pack.name, pack.version, JSON.stringify(pack))
+      .run(identityId, pack.id, pack.name, pack.version, JSON.stringify(pack), at)
   }
 
   remove(identityId: string, packId: string): void {

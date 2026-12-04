@@ -43,6 +43,16 @@ interface StoredCharacter {
 }
 
 const MAX_CHARACTER_BYTES = 1_500_000
+
+/** A library pack, opaque to the relay (see shared/cloudPacks.ts). A removed one stays as a marker with no pack, so other devices remove it too. */
+interface StoredPack {
+  id: string
+  updatedAt: string
+  deleted?: boolean
+  pack?: unknown
+}
+
+const MAX_PACK_BYTES = 1_500_000
 const MAX_AVATAR_CHARS = 60_000
 
 interface FriendRequests {
@@ -190,6 +200,10 @@ export class Directory extends Server<Env> {
     if (req.method === 'GET' && segments[segments.length - 2] === 'characters') return this.handleGetCharacter(req, action)
     if (req.method === 'POST' && segments[segments.length - 2] === 'characters') return this.handleSetCharacter(req, action)
     if (req.method === 'POST' && segments[segments.length - 2] === 'characters-delete') return this.handleDeleteCharacter(req, action)
+    if (req.method === 'GET' && action === 'packs') return this.handleListPacks(req)
+    if (req.method === 'GET' && segments[segments.length - 2] === 'packs') return this.handleGetPack(req, action)
+    if (req.method === 'POST' && segments[segments.length - 2] === 'packs') return this.handleSetPack(req, action)
+    if (req.method === 'POST' && segments[segments.length - 2] === 'packs-delete') return this.handleDeletePack(req, action)
     if (req.method === 'GET' && action === 'friends') return this.handleListFriends(req)
     if (req.method === 'POST' && action === 'request') return this.handleSendRequest(req)
     if (req.method === 'POST' && action === 'accept') return this.handleRespondRequest(req, true)
@@ -435,6 +449,48 @@ export class Directory extends Server<Env> {
     const account = await this.authenticate(req)
     if (!account) return json({ error: 'Unauthorized' }, 401)
     await this.ctx.storage.delete(`campaign:${account.id}:${campaignId}`)
+    return json({ ok: true })
+  }
+
+  /** Your library packs: id, when it last changed, and whether it was removed (the pack itself comes one at a time). */
+  private async handleListPacks(req: Request): Promise<Response> {
+    const account = await this.authenticate(req)
+    if (!account) return json({ error: 'Unauthorized' }, 401)
+    const stored = await this.ctx.storage.list<StoredPack>({ prefix: `pack:${account.id}:` })
+    return json([...stored.values()].map((p) => ({ id: p.id, updatedAt: p.updatedAt, ...(p.deleted ? { deleted: true } : {}) })))
+  }
+
+  private async handleGetPack(req: Request, packId: string): Promise<Response> {
+    const account = await this.authenticate(req)
+    if (!account) return json({ error: 'Unauthorized' }, 401)
+    const pack = await this.ctx.storage.get<StoredPack>(`pack:${account.id}:${packId}`)
+    if (!pack) return json({ error: 'Not found' }, 404)
+    return json(pack)
+  }
+
+  private async handleSetPack(req: Request, packId: string): Promise<Response> {
+    const account = await this.authenticate(req)
+    if (!account) return json({ error: 'Unauthorized' }, 401)
+    const raw = await req.text()
+    // A Durable Object value holds 2 MB at most.
+    if (raw.length > MAX_PACK_BYTES) return json({ error: 'That pack is too big to keep in your account (1.5 MB at most).' }, 413)
+    let body: Partial<StoredPack> | null = null
+    try {
+      body = JSON.parse(raw) as Partial<StoredPack>
+    } catch {
+      /* falls through to the bad request below */
+    }
+    if (!body || typeof body.updatedAt !== 'string' || !body.pack || typeof body.pack !== 'object') return badRequest('updatedAt and pack are required')
+    await this.ctx.storage.put(`pack:${account.id}:${packId}`, { id: packId, updatedAt: body.updatedAt, pack: body.pack } satisfies StoredPack)
+    return json({ ok: true })
+  }
+
+  private async handleDeletePack(req: Request, packId: string): Promise<Response> {
+    const account = await this.authenticate(req)
+    if (!account) return json({ error: 'Unauthorized' }, 401)
+    const body = (await req.json().catch(() => null)) as { updatedAt?: unknown } | null
+    const updatedAt = typeof body?.updatedAt === 'string' ? body.updatedAt : new Date().toISOString()
+    await this.ctx.storage.put(`pack:${account.id}:${packId}`, { id: packId, updatedAt, deleted: true } satisfies StoredPack)
     return json({ ok: true })
   }
 

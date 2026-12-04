@@ -397,6 +397,8 @@ export function usePlayerWorkspace(sessionId: string | undefined, myUserId: stri
         setFolders((prev) => prev?.filter((f) => !oldFolders.some((o) => o.id === f.id)) ?? prev)
       } finally {
         movingRef.current = false
+        // A list fetched while they were moving can land after, still holding them: fetch it fresh.
+        refreshNotes(activeCampaign)
       }
     })()
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -492,12 +494,19 @@ export function usePlayerWorkspace(sessionId: string | undefined, myUserId: stri
 
   async function deleteNote(id: string): Promise<void> {
     if (ownNote(id)) {
-      if (await writePrivate((s) => ({ ...s, notes: s.notes.filter((n) => n.id !== id) }))) closeTab({ kind: 'note', id })
+      if (!(await writePrivate((s) => ({ ...s, notes: s.notes.filter((n) => n.id !== id) })))) return
+      closeTab({ kind: 'note', id })
+      // A copy the DM still has (from before notes moved into characters) goes too, or it would show again.
+      if (activeCampaign && !isOffline && notes?.some((n) => n.id === id)) {
+        void window.goblin.notes.remove(activeCampaign.id, id, sessionId)
+        setNotes((prev) => prev?.filter((n) => n.id !== id) ?? prev)
+      }
       return
     }
     if (!activeCampaign || !guardOnline()) return
     const result = await window.goblin.notes.remove(activeCampaign.id, id, sessionId)
-    if (!result.ok) {
+    // Not found: it's already gone, so it goes from here too.
+    if (!result.ok && !result.error.startsWith('Note not found')) {
       setError(result.error)
       return
     }
@@ -587,7 +596,7 @@ export function usePlayerWorkspace(sessionId: string | undefined, myUserId: stri
     }
     if (!activeCampaign || !guardOnline()) return
     const result = await window.goblin.folders.remove(activeCampaign.id, folderId, sessionId)
-    if (!result.ok) {
+    if (!result.ok && !result.error.startsWith('Folder not found')) {
       setError(result.error)
       return
     }
@@ -669,11 +678,12 @@ export function usePlayerWorkspace(sessionId: string | undefined, myUserId: stri
   const own = lastActiveCharacter ? storeOf(lastActiveCharacter) : null
   const ownCampaignId = activeCampaign?.id ?? ''
   const allNotes = useMemo(
-    () => (own ? [...(notes ?? []), ...own.notes.map((n) => asNote(n, ownCampaignId, myUserId ?? OFFLINE_ME))] : notes),
+    // A note in both (the DM's copy not gone yet) shows once: the character's.
+    () => (own ? [...(notes ?? []).filter((n) => !own.notes.some((o) => o.id === n.id)), ...own.notes.map((n) => asNote(n, ownCampaignId, myUserId ?? OFFLINE_ME))] : notes),
     [notes, own?.notes, ownCampaignId, myUserId]
   )
   const allFolders = useMemo(
-    () => (own ? [...(folders ?? []), ...own.folders.map((f) => asFolder(f, ownCampaignId, myUserId ?? OFFLINE_ME))] : folders),
+    () => (own ? [...(folders ?? []).filter((f) => !own.folders.some((o) => o.id === f.id)), ...own.folders.map((f) => asFolder(f, ownCampaignId, myUserId ?? OFFLINE_ME))] : folders),
     [folders, own?.folders, ownCampaignId, myUserId]
   )
   const activeNote =

@@ -250,7 +250,12 @@ const api: AppApi = {
     import: () => ipcRenderer.invoke('packs:import'),
     exportPack: (packId) => ipcRenderer.invoke('packs:export', packId),
     remove: (packId) => ipcRenderer.invoke('packs:remove', packId),
-    save: (pack, previousId) => ipcRenderer.invoke('packs:save', pack, previousId)
+    save: (pack, previousId) => ipcRenderer.invoke('packs:save', pack, previousId),
+    onChanged: (callback) => {
+      const listener = (): void => callback()
+      ipcRenderer.on('packs:changed', listener)
+      return () => ipcRenderer.removeListener('packs:changed', listener)
+    }
   },
   campaignPacks: {
     list: (campaignId, sessionId) => ipcRenderer.invoke('campaignPacks:list', campaignId, sessionId),

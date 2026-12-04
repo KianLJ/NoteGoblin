@@ -1,5 +1,6 @@
 import type { AdminAccountSummary, FriendRequest, RelayMessage, RelayNotification, WhisperThread } from '@shared/relay'
 import type { CloudCharacter } from '@shared/cloudCharacter'
+import type { CloudPack, CloudPackEntry } from '@shared/cloudPacks'
 import type { PlannerState } from '@shared/planner'
 import { RELAY_URL, RELAY_DIRECTORY_PATH } from './relayConfig'
 
@@ -109,6 +110,24 @@ export function setCloudCharacter(token: string, character: CloudCharacter): Pro
 
 export function removeCloudCharacter(token: string, characterId: string): Promise<ClientResult<{ ok: true }>> {
   return call(`/characters-delete/${encodeURIComponent(characterId)}`, 'POST', token, {})
+}
+
+/** Your library packs kept in your account (see shared/cloudPacks.ts). */
+export function listCloudPacks(token: string): Promise<ClientResult<CloudPackEntry[]>> {
+  return call('/packs', 'GET', token)
+}
+
+export function getCloudPack(token: string, packId: string): Promise<ClientResult<CloudPack>> {
+  return call(`/packs/${encodeURIComponent(packId)}`, 'GET', token)
+}
+
+export function setCloudPack(token: string, pack: CloudPack): Promise<ClientResult<{ ok: true }>> {
+  return call(`/packs/${encodeURIComponent(pack.id)}`, 'POST', token, pack)
+}
+
+/** Leaves a marker, so your other devices remove it too. */
+export function removeCloudPack(token: string, packId: string, updatedAt: string): Promise<ClientResult<{ ok: true }>> {
+  return call(`/packs-delete/${encodeURIComponent(packId)}`, 'POST', token, { updatedAt })
 }
 
 export function getFriends(

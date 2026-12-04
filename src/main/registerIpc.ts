@@ -20,6 +20,7 @@ import { emptyCharacterSheet, type CharacterSheetData } from '@shared/dnd5e'
 import { syncRelayAccount, changeRelayPassword, clearRelaySession, pullAndSendPrefs } from './relaySync'
 import { pullCampaignIfNewer, schedulePushCampaign, discoverAndSyncCampaigns, forgetCampaign } from './campaignContentSync'
 import { queueCloudCharacter, queueCloudCharacterRemoval } from './characterCloudSync'
+import { initPackCloudSync, queueCloudPack, queueCloudPackRemoval } from './packCloudSync'
 import type { CloudCharacter } from '@shared/cloudCharacter'
 import * as relayClient from '@server/relay/relayClient'
 import { getRelaySession, getRelayStatus, isFriendOnline, getFriendHostingSessionId, setRelaySession, onRelaySessionStarted } from './relayState'
@@ -1517,6 +1518,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
   // players over the session and in their offline snapshots. See
   // docs/homebrew-engine.md, phase 5.
   const packLibrary = new PackLibraryRepo(localDb)
+  initPackCloudSync(packLibrary, mainWindow)
 
   /**
    * Every content pack this machine knows — the SRD, this identity's
@@ -1605,6 +1607,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
       }
       const replaced = !!packLibrary.get(identity.id, read.pack.id)
       packLibrary.save(identity.id, read.pack)
+      queueCloudPack(read.pack.id)
       imported.push({ pack: read.pack, replaced, warnings: read.issues })
     }
     return { ok: true, data: { imported, failed } }
@@ -1641,7 +1644,11 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
       return { ok: true, data: { saved: false, issues: [{ severity: 'error', path: 'id', message: `Your library already has a pack with the id "${read.pack.id}".` }] } }
     }
     packLibrary.save(identity.id, read.pack)
-    if (previousId && previousId !== read.pack.id) packLibrary.remove(identity.id, previousId)
+    queueCloudPack(read.pack.id)
+    if (previousId && previousId !== read.pack.id) {
+      packLibrary.remove(identity.id, previousId)
+      queueCloudPackRemoval(previousId)
+    }
     return { ok: true, data: { saved: true, pack: read.pack, warnings: read.issues } }
   })
 
@@ -1650,6 +1657,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
     if (!identity) return { ok: false, error: 'Log in first.' }
     // Removing from the library never touches a campaign: an enabled copy lives on in campaign_packs.
     packLibrary.remove(identity.id, packId)
+    queueCloudPackRemoval(packId)
     return { ok: true, data: undefined }
   })
 

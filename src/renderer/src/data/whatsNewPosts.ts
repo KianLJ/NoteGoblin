@@ -53,6 +53,25 @@ export interface WhatsNewPost {
 /** Newest first. Each version's post shows once you're running that version (it needs a CHANGELOG entry too). */
 export const WHATS_NEW_POSTS: WhatsNewPost[] = [
   {
+    version: '0.20.0',
+    title: 'Your homebrew, everywhere',
+    intro: 'Your packs now go where you go.',
+    sections: [
+      {
+        heading: 'One library, every device',
+        body: 'Your homebrew pack library is now kept in your account. Open the desktop app once and your packs go up; sign in on the web app or another computer and they’re there. Import, edit or remove a pack anywhere and the change follows you.'
+      },
+      {
+        heading: 'Packs on the web',
+        body: 'The web app can now import and export packs, edit them in the Homebrew Workshop and remove them. Characters built with your homebrew work there too, at the table or not.'
+      },
+      {
+        heading: 'Private notes, once',
+        body: 'After 0.19.2 moved private notes into characters, some showed twice, and deleting the extra copy said “Note not found”. Each note now shows once, and a leftover copy deletes cleanly.'
+      }
+    ]
+  },
+  {
     version: '0.19.2',
     title: 'Your notes, your quests',
     intro: 'More of your game is yours, at the table or not.',

@@ -2,7 +2,7 @@
 // the preload calls, for a player. Your account is your relay account; friends, messages, the planner and
 // notifications go to the relay; a joined session goes over the relay to the DM's app exactly as on the desktop
 // (src/main/sessionClient.ts runs here unchanged); characters live in your relay account. Running a campaign,
-// hosting, homebrew packs and local files need the desktop app (shortcut: they answer "needs the desktop app").
+// hosting and local files need the desktop app (shortcut: they answer "needs the desktop app").
 import { emit, handle, webWindow } from './electron'
 import * as relayClient from '../src/server/relay/relayClient'
 import { RELAY_URL, RELAY_DIRECTORY_PATH } from './relayConfig'
@@ -15,6 +15,10 @@ import { normalizeWithOwnPacks } from '@shared/content/sheet'
 import { srdPack } from '@shared/content/srd'
 import type { ApiResult, CharacterSheet, Identity, LoginResult } from '@shared/ipc'
 import type { CloudCharacter } from '@shared/cloudCharacter'
+import type { CloudPackEntry, CloudPack } from '@shared/cloudPacks'
+import { packFileName, readPackFile, writePackFile } from '@shared/content/packFiles'
+import { contentPackSchema, type ContentPack } from '@shared/content/schema'
+import type { LibraryPack, PackImportResult } from '@shared/ipc'
 import { refreshPush, turnPushOff } from './push'
 
 const win = webWindow as never
@@ -273,6 +277,115 @@ handle('initiative:set-mine', (initiative: unknown) => void toJoined('initiative
 handle('dice:broadcast', (sid: unknown, roll: unknown) => void toDm(sid, 'dice.roll', { roll }))
 handle('sfx-board:broadcast', (sfxId: unknown) => void toJoined('sfxBoard.play', { sfxId }))
 
+// --- Homebrew packs: your library, kept in your relay account ------------------------------
+// The same library as the desktop app's (src/main/packCloudSync.ts keeps that one in step with the account).
+// A change here saves to the account straight away; a removed pack leaves a marker so the desktop removes it too.
+
+let library = new Map<string, LibraryPack>()
+const libraryPacks = (): ContentPack[] => [...library.values()].map((p) => p.pack)
+
+let packsLoading: Promise<void> | null = null
+function loadPacks(): Promise<void> {
+  packsLoading ??= (async () => {
+    const list = (await relayGet<CloudPackEntry[]>('/packs')) ?? []
+    const full = await Promise.all(list.filter((p) => !p.deleted).map((p) => relayGet<CloudPack>(`/packs/${encodeURIComponent(p.id)}`)))
+    const next = new Map<string, LibraryPack>()
+    for (const p of full) {
+      const parsed = p?.pack ? contentPackSchema.safeParse(p.pack) : null
+      if (p && parsed?.success) next.set(parsed.data.id, { pack: parsed.data, createdAt: p.updatedAt, updatedAt: p.updatedAt })
+    }
+    library = next
+  })().finally(() => (packsLoading = null))
+  return packsLoading
+}
+
+/** Into the library and up to your account. */
+async function keepPack(pack: ContentPack): Promise<string | null> {
+  const s = getRelaySession()
+  if (!s) return 'Log in first.'
+  const now = new Date().toISOString()
+  const result = await relayClient.setCloudPack(s.token, { id: pack.id, updatedAt: now, pack })
+  if (!result.ok) return result.error
+  library.set(pack.id, { pack, createdAt: library.get(pack.id)?.createdAt ?? now, updatedAt: now })
+  return null
+}
+
+async function dropPack(packId: string): Promise<string | null> {
+  const s = getRelaySession()
+  if (!s) return 'Log in first.'
+  const result = await relayClient.removeCloudPack(s.token, packId, new Date().toISOString())
+  if (!result.ok) return result.error
+  library.delete(packId)
+  return null
+}
+
+handle('packs:list', async () => {
+  if (!getRelaySession()) return fail('Log in first.')
+  await loadPacks()
+  return ok([...library.values()].sort((a, b) => a.pack.name.localeCompare(b.pack.name, undefined, { sensitivity: 'base' })))
+})
+handle('packs:save', async (input: unknown, previousId?: unknown) => {
+  const prev = typeof previousId === 'string' ? previousId : undefined
+  const others = libraryPacks()
+  const id = input && typeof input === 'object' && 'id' in input ? (input as { id: unknown }).id : undefined
+  const read = readPackFile(JSON.stringify(input), others.filter((p) => p.id !== id && p.id !== prev))
+  if (!read.ok) return ok({ saved: false, issues: read.issues })
+  if (read.pack.id !== prev && others.some((p) => p.id === read.pack.id)) {
+    return ok({ saved: false, issues: [{ severity: 'error', path: 'id', message: `Your library already has a pack with the id "${read.pack.id}".` }] })
+  }
+  const error = await keepPack(read.pack)
+  if (error) return fail(error)
+  if (prev && prev !== read.pack.id) await dropPack(prev)
+  return ok({ saved: true, pack: read.pack, warnings: read.issues })
+})
+handle('packs:remove', async (packId: unknown) => {
+  const error = await dropPack(String(packId))
+  return error ? fail(error) : ok(undefined)
+})
+handle('packs:import', async () => {
+  if (!getRelaySession()) return fail('Log in first.')
+  const files = await pickFiles('.json,application/json')
+  if (!files.length) return ok(null)
+  const result: PackImportResult = { imported: [], failed: [] }
+  for (const file of files) {
+    // Packs already in the library (and any imported earlier in this batch) are available as dependencies.
+    const read = readPackFile(await file.text(), [...libraryPacks(), ...result.imported.map((i) => i.pack)])
+    if (!read.ok) {
+      result.failed.push({ fileName: file.name, issues: read.issues })
+      continue
+    }
+    const replaced = library.has(read.pack.id)
+    const error = await keepPack(read.pack)
+    if (error) result.failed.push({ fileName: file.name, issues: [{ severity: 'error', path: '', message: error }] })
+    else result.imported.push({ pack: read.pack, replaced, warnings: read.issues })
+  }
+  return ok(result)
+})
+handle('packs:export', (packId: unknown) => {
+  const pack = library.get(String(packId))?.pack
+  if (!pack) return fail('That pack isn’t in your library.')
+  const url = URL.createObjectURL(new Blob([writePackFile(pack)], { type: 'application/json' }))
+  const a = document.createElement('a')
+  a.href = url
+  a.download = packFileName(pack)
+  a.click()
+  setTimeout(() => URL.revokeObjectURL(url), 10_000)
+  return ok(true)
+})
+
+/** The browser's file picker; resolves with nothing if it's closed without picking. */
+function pickFiles(accept: string): Promise<File[]> {
+  return new Promise((resolve) => {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.accept = accept
+    input.multiple = true
+    input.onchange = () => resolve([...(input.files ?? [])])
+    input.addEventListener('cancel', () => resolve([]))
+    input.click()
+  })
+}
+
 // --- Characters: kept in your relay account ---------------------------------------
 // The relay holds each sheet, with the numbers the app worked out for it (the phone viewer shows them). Creating or
 // changing one updates the copy here; the app then uploads it with fresh numbers itself (useCharacterCloudSync's
@@ -281,7 +394,7 @@ handle('sfx-board:broadcast', (sfxId: unknown) => void toJoined('sfxBoard.play',
 
 let characters = new Map<string, CloudCharacter>()
 const timers = new Map<string, ReturnType<typeof setTimeout>>()
-const toSheet = (c: CloudCharacter): CharacterSheet => ({ ...normalizeWithOwnPacks({ ...emptyCharacterSheet(), ...c.sheet }, [srdPack()]), id: c.id, name: c.name, updatedAt: c.updatedAt, createdAt: c.sheet.createdAt ?? c.updatedAt })
+const toSheet = (c: CloudCharacter): CharacterSheet => ({ ...normalizeWithOwnPacks({ ...emptyCharacterSheet(), ...c.sheet }, [srdPack(), ...libraryPacks()]), id: c.id, name: c.name, updatedAt: c.updatedAt, createdAt: c.sheet.createdAt ?? c.updatedAt })
 
 async function relayGet<T>(path: string): Promise<T | null> {
   const s = getRelaySession()
@@ -317,6 +430,8 @@ function upload(c: CloudCharacter): void {
 
 handle('characters:list', async () => {
   if (!getRelaySession()) return fail('Log in first.')
+  // Sheets work out with your packs, so those first.
+  await loadPacks()
   await loadCharacters()
   return ok([...characters.values()].map(toSheet))
 })
@@ -324,7 +439,7 @@ handle('characters:create', (name: unknown, sheet: unknown) => {
   const n = String(name ?? '').trim()
   if (!n) return fail('Give your character a name.')
   const now = new Date().toISOString()
-  const data: CharacterSheetData = normalizeWithOwnPacks({ ...emptyCharacterSheet(), ...(sheet as CharacterSheetData) }, [srdPack()])
+  const data: CharacterSheetData = normalizeWithOwnPacks({ ...emptyCharacterSheet(), ...(sheet as CharacterSheetData) }, [srdPack(), ...libraryPacks()])
   const id = crypto.randomUUID()
   // Its numbers arrive with the app's upload (characters:push-cloud).
   const c = { id, name: n, updatedAt: now, subtitle: '', sheet: { ...data, id, name: n, createdAt: now, updatedAt: now } } as CloudCharacter
@@ -336,7 +451,7 @@ handle('characters:update', (id: unknown, input: unknown) => {
   if (!c) return fail('Character not found.')
   const { name, ...patch } = input as Partial<CharacterSheetData> & { name?: string }
   const now = new Date().toISOString()
-  const sheet = normalizeWithOwnPacks({ ...emptyCharacterSheet(), ...c.sheet, ...patch }, [srdPack()])
+  const sheet = normalizeWithOwnPacks({ ...emptyCharacterSheet(), ...c.sheet, ...patch }, [srdPack(), ...libraryPacks()])
   const next: CloudCharacter = { ...c, name: name ?? c.name, updatedAt: now, sheet: { ...sheet, id: c.id, name: name ?? c.name, createdAt: c.sheet.createdAt ?? now, updatedAt: now } as CharacterSheet }
   characters.set(c.id, next)
   return ok(toSheet(next))
@@ -377,8 +492,7 @@ function pickImage(maxMb: number): Promise<ApiResult<{ dataUrl: string; fileName
     input.click()
   })
 }
-// Packs, offline campaign copies, the sound library and your own sounds live on the desktop.
-handle('packs:list', () => ok([]))
+// Offline campaign copies, the sound library and your own sounds live on the desktop.
 handle('snapshots:list', () => ok([]))
 handle('snapshots:get', () => ok(null))
 handle('snapshots:save', () => undefined)

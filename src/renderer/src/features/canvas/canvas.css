@@ -3347,6 +3347,19 @@ body.gb-canvas-dragging .gb-canvas-node-body {
   .gb-appheader-version {
     display: none;
   }
+  /* A sideways-scrolling bar cuts off whatever drops out of it (the account menu, messages, the planner…):
+     on a phone those hang from the screen instead, just under the bar. */
+  .gb-appheader .ac-menu,
+  .gb-appheader .ms-pop,
+  .gb-appheader .gb-plan-pop,
+  .gb-appheader .gb-header-pop {
+    position: fixed !important;
+    top: 52px !important;
+    left: var(--space-2) !important;
+    right: var(--space-2) !important;
+    width: auto !important;
+    max-height: calc(100% - 60px) !important;
+  }
 }
 
 /* Notification toasts on a phone: across the top, one at a time (the next shows once it's dealt with). */

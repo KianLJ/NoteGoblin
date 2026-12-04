@@ -22,7 +22,7 @@ export function HeaderPopover({ trigger, width, children }: { trigger: (toggle: 
       {trigger(() => setOpen((o) => !o))}
       {open && (
         <div
-          className="gb-card"
+          className="gb-card gb-header-pop"
           style={{
             position: 'absolute',
             top: 'calc(100% + 8px)',
