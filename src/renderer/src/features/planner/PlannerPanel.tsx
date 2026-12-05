@@ -781,6 +781,8 @@ interface Bar {
 function DayLine({ who, hint, start, bars, onRange, clickMinutes = 60 }: { who: string; hint?: string; start: number; bars: Bar[]; onRange?: (s: number, e: number) => void; clickMinutes?: number }): JSX.Element {
   const [drag, setDrag] = useState<[number, number] | null>(null)
   const [resizing, setResizing] = useState<{ key: string; side: 's' | 'e'; s: number; e: number } | null>(null)
+  // The time under the pointer, written beside it, so you can see where a drag will start or end.
+  const [pointer, setPointer] = useState<{ t: number; x: number } | null>(null)
   const track = useRef<HTMLSpanElement>(null)
   const end = start + DAY_MS
   const at = (e: ReactPointerEvent, round: (n: number) => number): number => {
@@ -827,14 +829,14 @@ function DayLine({ who, hint, start, bars, onRange, clickMinutes = 60 }: { who: 
       <span className="gb-plan-line-text">{`${timeLabel(b.s)}–${until(b.e)}${b.label && b.kind !== 'free' ? ` · ${b.label}` : ''}`}</span>
     )
   return (
-    <div className="gb-plan-line">
+    <div className="gb-plan-line" data-tip-below="">
       <span className="gb-plan-line-who" title={hint ? `${who}: ${hint}` : who}>
         {who}
       </span>
       <span
         ref={track}
         className={`gb-plan-line-track${onRange ? ' gb-plan-line-track--pick' : ''}`}
-        title={onRange ? hint : undefined}
+        aria-label={onRange ? hint : undefined}
         onPointerDown={
           onRange
             ? (e) => {
@@ -846,6 +848,10 @@ function DayLine({ who, hint, start, bars, onRange, clickMinutes = 60 }: { who: 
             : undefined
         }
         onPointerMove={(e) => {
+          if (e.pointerType !== 'touch') {
+            const r = e.currentTarget.getBoundingClientRect()
+            setPointer({ t: at(e, Math.round), x: Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)) })
+          }
           if (resizing) {
             const t = at(e, Math.round)
             // Never shorter than a quarter hour, and the ends never cross.
@@ -867,9 +873,11 @@ function DayLine({ who, hint, start, bars, onRange, clickMinutes = 60 }: { who: 
           const end = Math.max(...ends)
           onRange(s, end - s < SNAP_MS ? s + clickMinutes * 60_000 : end)
         }}
+        onPointerLeave={() => setPointer(null)}
         onPointerCancel={() => {
           setDrag(null)
           setResizing(null)
+          setPointer(null)
         }}
       >
         {onRange && !range && !shown.length && <span className="gb-plan-line-empty">{hint}</span>}
@@ -904,6 +912,11 @@ function DayLine({ who, hint, start, bars, onRange, clickMinutes = 60 }: { who: 
         {range && (
           <span className="gb-plan-line-bar gb-plan-line-bar--ghost" style={place(range[0], Math.max(range[1], range[0] + SNAP_MS))}>
             {text({ key: 'ghost', kind: 'busy', s: range[0], e: Math.max(range[1], range[0] + SNAP_MS) })}
+          </span>
+        )}
+        {pointer && (onRange || resizing) && (
+          <span className={`gb-plan-line-cursor${pointer.x > 0.85 ? ' gb-plan-line-cursor--left' : ''}`} style={{ left: `${pointer.x * 100}%` }} aria-hidden="true">
+            <span>{until(pointer.t)}</span>
           </span>
         )}
       </span>

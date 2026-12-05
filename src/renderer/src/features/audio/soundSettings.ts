@@ -155,3 +155,56 @@ export function setSfxBoardBroadcastEnabled(enabled: boolean): void {
     /* best-effort */
   }
 }
+
+/**
+ * Your own volume for each kind of sound, on top of everything else: music and ambiance (on top of the level the DM
+ * sets and shares), and sound effects (the sound board, creature and spell sounds). The app's own little UI sounds
+ * have their own volume above (gb-sfx-volume). Per device; 1 is full.
+ */
+export type MixChannel = 'music' | 'sfx'
+const MIX_KEYS: Record<MixChannel, string> = { music: 'gb-mix-music', sfx: 'gb-mix-sfx' }
+const mixListeners = new Set<(channel: MixChannel) => void>()
+
+export function getMix(channel: MixChannel): number {
+  try {
+    const raw = localStorage.getItem(MIX_KEYS[channel])
+    const parsed = raw === null ? 1 : Number(raw)
+    return Number.isFinite(parsed) ? Math.min(1, Math.max(0, parsed)) : 1
+  } catch {
+    return 1
+  }
+}
+
+export function setMix(channel: MixChannel, volume: number): void {
+  try {
+    localStorage.setItem(MIX_KEYS[channel], String(Math.min(1, Math.max(0, volume))))
+  } catch {
+    /* best-effort */
+  }
+  mixListeners.forEach((l) => l(channel))
+}
+
+/** Calls `listener` whenever one of the volumes above changes, so what's already playing follows the slider. */
+export function onMixChange(listener: (channel: MixChannel) => void): () => void {
+  mixListeners.add(listener)
+  return () => mixListeners.delete(listener)
+}
+
+/** The interface's own ticks and pops (clicks, menus, boxes opening) — on by default, under the UI sounds switch. */
+const UI_CLICKS_KEY = 'gb-ui-clicks'
+
+export function getStoredUiClicksEnabled(): boolean {
+  try {
+    return localStorage.getItem(UI_CLICKS_KEY) !== 'false'
+  } catch {
+    return true
+  }
+}
+
+export function setUiClicksEnabled(enabled: boolean): void {
+  try {
+    localStorage.setItem(UI_CLICKS_KEY, String(enabled))
+  } catch {
+    /* best-effort */
+  }
+}

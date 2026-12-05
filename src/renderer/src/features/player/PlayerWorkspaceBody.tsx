@@ -18,13 +18,13 @@ import { CalendarPanel } from '../campaigns/CalendarPanel'
 import { PlayerSessions } from '../campaigns/PlayerSessions'
 import { FileIcon } from '../campaigns/icons'
 import { VehiclesPanel } from '../vehicles/VehiclesPanel'
-import { DiceButton } from '../dice/DiceButton'
+import { DiceTray } from '../dice/DiceTray'
 import { Canvas, type CanvasHandle, type CanvasPoint } from '../canvas/Canvas'
 import { toolItems, type CanvasItem, type ToolContents } from '../canvas/toolItems'
 import { KeepAliveOutlet, useKeepAliveHost } from '../canvas/KeepAlive'
 import { useCanvasLayout } from '../canvas/useCanvasLayout'
 import { renameNode } from '@shared/canvasLayout'
-import { DYNAMIC_SIZE, HEADER_TOOLS, TOOL_META, TOOLS_BY_MODE } from '@shared/canvasTools'
+import { DYNAMIC_SIZE, TOOL_META, TOOLS_BY_MODE } from '@shared/canvasTools'
 import { findNode } from '@shared/canvasLayout'
 import type { ContextMenuItem } from '../../ui/ContextMenu'
 import { TOOL_ICONS } from '../canvas/toolIcons'
@@ -40,6 +40,7 @@ import { Modal } from '../../ui/Modal'
 import { Button } from '../../ui/Button'
 import type { PlayerWorkspace, PlayerTabRef } from './usePlayerWorkspace'
 import type { CharacterSheet } from '@shared/ipc'
+import { GoblinButton, useGoblinOn } from '../goblin/GoblinPanel'
 
 interface PlayerWorkspaceBodyProps {
   workspace: PlayerWorkspace
@@ -147,6 +148,7 @@ export function PlayerWorkspaceBody({
   // place, and the switcher in the canvas's corner can change it anytime after.
   const [characterPromptOpen, setCharacterPromptOpen] = useState(false)
   const [searchOpen, setSearchOpen] = useState(false)
+  const goblinOn = useGoblinOn()
   // Titles of the notes you have, so a handout's links show as links.
   const knownTitles = useMemo(() => new Set((notes ?? []).map((n) => n.title.toLowerCase())), [notes])
   const rootRef = useRef<HTMLDivElement>(null)
@@ -213,6 +215,7 @@ export function PlayerWorkspaceBody({
   }
 
   const tools: ToolContents = {
+    dice: <DiceTray sessionId={sessionId} />,
     ...sharedTools,
     notes: (
       <PlayerSidebar
@@ -459,7 +462,7 @@ export function PlayerWorkspaceBody({
         )
     ]
     // The built-in tools aren't new things, so they're not under Add: one Tools ▸ to open any that's closed, here.
-    const closedTools = TOOLS_BY_MODE.player.filter((kind) => tools[kind] !== undefined && !HEADER_TOOLS.includes(kind) && !findNode(layout, kind))
+    const closedTools = TOOLS_BY_MODE.player.filter((kind) => tools[kind] !== undefined && !findNode(layout, kind))
     if (closedTools.length > 0) {
       open.push({
         label: 'Open a tool here',
@@ -484,7 +487,7 @@ export function PlayerWorkspaceBody({
         onOpenPage={(url) => canvasRef.current?.openBrowser(url)}
         tools={[
           ...TOOLS_BY_MODE.player
-            .filter((kind) => tools[kind] !== undefined && !HEADER_TOOLS.includes(kind))
+            .filter((kind) => tools[kind] !== undefined)
             .map((kind) => ({ id: kind, name: TOOL_META[kind].title, hint: 'Tool', icon: TOOL_ICONS[kind], onSelect: () => canvasRef.current?.openTool(kind) })),
           ...(characters ?? []).map((c) => ({ id: `character:${c.id}`, name: c.name || 'Unnamed Character', hint: 'Character', icon: <UserIcon />, onSelect: () => open({ kind: 'character', id: c.id }) }))
         ]}
@@ -550,11 +553,30 @@ export function PlayerWorkspaceBody({
         setLayout={setLayout}
         items={items}
         toolIcons={TOOL_ICONS}
-        hiddenTools={[...HEADER_TOOLS, ...(shared.active?.hiddenTools ?? [])]}
+        hiddenTools={[...(shared.active?.hiddenTools ?? [])]}
         crumbExtra={shared.active?.crumbExtra}
         shared={!!shared.active}
         overlay={shared.active?.overlay}
         contextMenu={contextMenu}
+        floating={
+          goblinOn ? (
+            <GoblinButton
+              partyLevels={[]}
+              openNote={activeNote}
+              sheets={lastActiveCharacter ? [lastActiveCharacter] : []}
+              onOpenMonster={() => {}}
+              player={{
+                // Only the quests the DM has shown the party (the host sends a player no others).
+                quests: async () => {
+                  const campaignId = !isOffline ? (activeCampaign?.id ?? null) : null
+                  if (!campaignId) return []
+                  const r = await window.goblin.quests.get(campaignId, sessionId ?? undefined)
+                  return r.ok ? r.data.quests : []
+                }
+              }}
+            />
+          ) : undefined
+        }
         // A saved layout's note and character boxes only show while their tab is open — so loading it opens them.
         onRestoreBoxes={(ids) => {
           for (const id of ids) {
@@ -565,7 +587,6 @@ export function PlayerWorkspaceBody({
             }
           }
         }}
-        floating={<DiceButton sessionId={sessionId} />}
         title={sessionId && !isOffline ? activeCampaign?.name : undefined}
         titleExtra={sessionId && <LeaveTableButton onLeft={onLeaveSession} />}
         corner={

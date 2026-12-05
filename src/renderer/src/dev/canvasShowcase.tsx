@@ -1,3 +1,5 @@
+import { DiceTray } from '../features/dice/DiceTray'
+import { GoblinButton } from '../features/goblin/GoblinPanel'
 // Dev-only: the canvas and its newer pieces with sample content, for screenshots in the "What's new" post.
 // Open http://localhost:5180/sheet-preview.html?showcase=overview (or =statblock, =sessions, =whatsnew, =editor, =encounters, =cues, =hidden). Not part of the app build.
 import { PlannerPanel } from '../features/planner/PlannerPanel'
@@ -11,7 +13,6 @@ import { Canvas } from '../features/canvas/Canvas'
 import { TOOL_ICONS } from '../features/canvas/toolIcons'
 import { TimerDockButton, TimerMini, TimerPanel, setSessionTimer } from '../features/canvas/SessionTimer'
 import { StickyNote } from '../features/canvas/StickyNote'
-import { DiceButton } from '../features/dice/DiceButton'
 import { StatblockCard } from '../features/campaigns/StatblockCard'
 import { MonsterEditor } from '../features/bestiary/MonsterEditor'
 import { EncounterLibrary } from '../features/combat/EncounterLibrary'
@@ -110,7 +111,8 @@ function Overview(): JSX.Element {
       className: 'gb-canvas-node--sticky gb-sticky--mint',
       content: <StickyNote mode="dm" sticky={{ kind: 'sticky', id: 'b', color: 'mint', text: 'Break at 9\nPizza 🍕' }} />
     },
-    { id: 'timer', title: 'Session Timer', icon: TOOL_ICONS.timer, size: { w: 320, h: 208 }, content: <TimerPanel /> }
+    { id: 'timer', title: 'Session Timer', icon: TOOL_ICONS.timer, size: { w: 320, h: 208 }, content: <TimerPanel /> },
+    { id: 'dice', title: 'Dice', icon: TOOL_ICONS.dice, size: { w: 340, h: 460 }, content: <DiceTray sessionId={null} /> }
   ]
   return (
     <div style={{ height: '100vh', display: 'flex' }}>
@@ -131,7 +133,7 @@ function Overview(): JSX.Element {
           open: [{ label: 'Open Elowen’s sheet', icon: <StickyIcon />, onSelect: () => {} }]
         })}
         dock={<TimerDockButton onOpen={() => {}} onClose={() => {}} />}
-        floating={<DiceButton sessionId={null} />}
+        floating={<GoblinButton partyLevels={[5, 5, 5, 5]} openNote={null} onOpenMonster={() => {}} />}
         corner={
           <>
             <button type="button" className="gb-btn gb-btn--secondary" style={{ flex: 1 }}>
@@ -234,7 +236,6 @@ function SessionsShot(): JSX.Element {
             Stop presenting
           </button>
         }
-        floating={<DiceButton sessionId={null} />}
       />
     </div>
   )
@@ -339,7 +340,7 @@ function CuesShot(): JSX.Element {
   return (
     <div style={{ height: '100vh', display: 'flex', position: 'relative' }}>
       <SessionPresenter api={api} notes={notes} hostedSessionId={null} onStep={() => {}} onLoadEncounter={() => {}} />
-      <Canvas mode="dm" layout={layout} setLayout={setLayout} items={items} toolIcons={TOOL_ICONS} hiddenTools={['codex', 'timer']} nav={nav} floating={<DiceButton sessionId={null} />} />
+      <Canvas mode="dm" layout={layout} setLayout={setLayout} items={items} toolIcons={TOOL_ICONS} hiddenTools={['codex', 'timer']} nav={nav} />
     </div>
   )
 }

@@ -1,0 +1,498 @@
+.gb-card.gb-goblin-popover {
+  position: absolute;
+  right: 0;
+  bottom: calc(100% + var(--space-2));
+  width: 360px;
+  max-width: calc(100vw - 16px);
+  height: 520px;
+  max-height: 70vh;
+  padding: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  border-top: 3px solid var(--moss-500);
+  box-shadow: var(--shadow-lg);
+  transform-origin: bottom right;
+  animation: gb-goblin-pop 180ms cubic-bezier(0.2, 0.9, 0.3, 1.12);
+}
+
+.gb-goblin-popover[hidden] {
+  display: none;
+}
+
+@keyframes gb-goblin-pop {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.96);
+  }
+}
+
+.gb-goblin-round {
+  --goblin-skin: color-mix(in srgb, var(--moss-500) 45%, transparent);
+  color: var(--moss-500);
+}
+
+.gb-goblin-round:hover {
+  color: color-mix(in srgb, var(--moss-500) 70%, var(--text-primary));
+}
+
+.gb-goblin-round.gb-canvas-round--open,
+.gb-goblin-round.gb-canvas-round--open:hover {
+  border-color: var(--moss-500);
+  background: color-mix(in srgb, var(--moss-500) 22%, var(--bg-surface-raised));
+  color: color-mix(in srgb, var(--moss-500) 60%, var(--text-primary));
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gb-goblin-popover {
+    animation: none;
+  }
+}
+
+/* The chat (GoblinPanel). The goblin's own colour is the theme's moss green. */
+.gb-gob {
+  --gob: var(--moss-500);
+  --goblin-skin: color-mix(in srgb, var(--gob) 40%, transparent);
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  min-height: 0;
+  background: var(--bg-surface-raised);
+}
+
+.gb-gob-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: color-mix(in srgb, var(--gob) 10%, var(--bg-surface-raised));
+}
+
+.gb-gob-head-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.25;
+}
+
+.gb-gob-head-text strong {
+  font-family: var(--font-display);
+  font-size: 16px;
+  color: var(--text-primary);
+}
+
+.gb-gob-head-text small {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.gb-gob-icon-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 50%;
+  background: var(--bg-surface-raised);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: color 120ms ease, border-color 120ms ease, transform 200ms cubic-bezier(0.3, 1.6, 0.5, 1);
+}
+
+.gb-gob-icon-btn:not(:disabled):hover {
+  border-color: var(--gob);
+  color: var(--text-primary);
+  transform: rotate(90deg);
+}
+
+.gb-gob-avatar {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--gob) 18%, var(--bg-surface-raised));
+  color: var(--gob);
+}
+
+.gb-gob-avatar--big {
+  width: 38px;
+  height: 38px;
+  border: 1px solid color-mix(in srgb, var(--gob) 45%, transparent);
+}
+
+.gb-gob-avatar--huge {
+  width: 72px;
+  height: 72px;
+  border: 1px solid color-mix(in srgb, var(--gob) 45%, transparent);
+  animation: gb-gob-bob 3.2s ease-in-out infinite;
+}
+
+@keyframes gb-gob-bob {
+  50% {
+    transform: translateY(-4px) rotate(-4deg);
+  }
+}
+
+.gb-gob-log {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 12px;
+  background: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--text-muted) 14%, transparent) 1px, transparent 0) 0 0 / 16px 16px;
+}
+
+.gb-gob-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  margin: auto 0;
+  text-align: center;
+}
+
+.gb-gob-empty p {
+  max-width: 260px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+}
+
+.gb-gob-examples {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+}
+
+.gb-gob-example {
+  padding: 8px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  background: var(--bg-surface-raised);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+  transition: border-color 120ms ease, transform 120ms ease, background-color 120ms ease;
+}
+
+.gb-gob-example:hover {
+  border-color: var(--gob);
+  background: color-mix(in srgb, var(--gob) 8%, var(--bg-surface-raised));
+  transform: translateX(3px);
+}
+
+.gb-gob-q {
+  align-self: flex-end;
+  max-width: 82%;
+  padding: 8px 12px;
+  border-radius: 14px 14px 4px 14px;
+  background: var(--accent-subtle);
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  animation: gb-gob-in 200ms cubic-bezier(0.2, 0.9, 0.3, 1.1);
+}
+
+.gb-gob-a {
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  max-width: 94%;
+  animation: gb-gob-in 240ms cubic-bezier(0.2, 0.9, 0.3, 1.1);
+}
+
+@keyframes gb-gob-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+.gb-gob-bubble {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--gob) 25%, var(--border-subtle));
+  border-left: 3px solid var(--gob);
+  border-radius: 4px 14px 14px 14px;
+  background: color-mix(in srgb, var(--parchment-50) 5%, var(--bg-surface));
+}
+
+/* The reply's own text: the notes' markdown, made to fit a chat bubble. */
+.gb-gob-md {
+  font-size: 13.5px;
+  line-height: 1.6;
+}
+
+.gb-gob-md > :first-child {
+  margin-top: 0;
+}
+
+.gb-gob-md > :last-child {
+  margin-bottom: 0;
+}
+
+.gb-gob-md p {
+  margin: 0 0 8px;
+}
+
+.gb-gob-md ul,
+.gb-gob-md ol {
+  margin: 0 0 8px;
+  padding-left: 18px;
+}
+
+.gb-gob-md li {
+  margin: 2px 0;
+}
+
+.gb-gob-md li::marker {
+  color: var(--gob);
+}
+
+.gb-gob-md strong {
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+.gb-gob-md em {
+  color: var(--text-secondary);
+}
+
+.gb-gob-md h1,
+.gb-gob-md h2,
+.gb-gob-md h3,
+.gb-gob-md h4 {
+  margin: 4px 0 6px;
+  font-family: var(--font-display);
+  font-size: 14px;
+}
+
+.gb-gob-md code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--bg-sunken);
+  font-size: 12px;
+}
+
+.gb-gob-typing {
+  flex-direction: row;
+  align-items: baseline;
+  gap: 3px;
+  padding: 9px 14px;
+}
+
+.gb-gob-quip {
+  margin-right: 2px;
+  font-style: italic;
+  color: var(--text-secondary);
+  animation: gb-gob-quip 260ms ease-out;
+}
+
+@keyframes gb-gob-quip {
+  from {
+    opacity: 0;
+    transform: translateY(3px);
+  }
+}
+
+.gb-gob-typing i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--gob);
+  animation: gb-gob-dot 1s ease-in-out infinite;
+}
+
+.gb-gob-typing i:nth-child(2) {
+  animation-delay: 150ms;
+}
+
+.gb-gob-typing i:nth-child(3) {
+  animation-delay: 300ms;
+}
+
+@keyframes gb-gob-dot {
+  0%,
+  60%,
+  100% {
+    opacity: 0.35;
+    transform: translateY(0);
+  }
+  30% {
+    opacity: 1;
+    transform: translateY(-4px);
+  }
+}
+
+.gb-gob-card {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 6px 6px 10px;
+  border-radius: 10px;
+  background: var(--bg-sunken);
+}
+
+.gb-gob-card-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.gb-gob-card-text strong {
+  font-size: 13px;
+}
+
+.gb-gob-card-text small {
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.gb-gob-card-open {
+  flex-shrink: 0;
+}
+
+.gb-gob-card-open {
+  padding: 4px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  background: var(--bg-surface-raised);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.gb-gob-card-open:hover {
+  border-color: var(--gob);
+}
+
+.gb-gob-error {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+  color: var(--danger);
+  font-size: 13px;
+}
+
+.gb-gob-ask {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px 12px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.gb-gob-stuck {
+  flex-shrink: 0;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px dashed color-mix(in srgb, var(--gob) 60%, var(--border-subtle));
+  border-radius: 999px;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.gb-gob-stuck:not(:disabled):hover {
+  background: color-mix(in srgb, var(--gob) 12%, transparent);
+  color: var(--text-primary);
+}
+
+.gb-gob-stuck:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.gb-gob-field {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  height: 34px;
+  padding: 0 4px 0 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  background: var(--bg-sunken);
+  transition: border-color 120ms ease;
+}
+
+.gb-gob-field:focus-within {
+  border-color: var(--gob);
+}
+
+.gb-gob-field input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  outline: none;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13px;
+}
+
+.gb-gob-send {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border: none;
+  border-radius: 50%;
+  background: var(--gob);
+  color: var(--parchment-50);
+  cursor: pointer;
+  transition: transform 200ms cubic-bezier(0.3, 1.6, 0.5, 1), opacity 120ms ease;
+}
+
+.gb-gob-send:not(:disabled):hover {
+  transform: translateX(2px);
+}
+
+.gb-gob-send:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.gb-gob-stuck:focus-visible,
+.gb-gob-send:focus-visible,
+.gb-gob-example:focus-visible,
+.gb-gob-icon-btn:focus-visible,
+.gb-gob-card-open:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gb-gob-avatar--huge,
+  .gb-gob-q,
+  .gb-gob-a,
+  .gb-gob-typing i,
+  .gb-gob-quip {
+    animation: none;
+  }
+}

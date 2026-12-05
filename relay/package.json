@@ -13,5 +13,8 @@
     "partyserver": "^0.5.10",
     "typescript": "5.9.3",
     "wrangler": "^4.123.0"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.17.0"
   }
 }

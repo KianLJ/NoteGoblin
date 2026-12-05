@@ -20,6 +20,7 @@ export type ToolKind =
   | 'browser'
   | 'reputation'
   | 'worldmap'
+  | 'dice'
 
 export const TOOL_META: Record<ToolKind, { title: string; w: number; h: number }> = {
   notes: { title: 'Notes', w: 272, h: 640 },
@@ -37,13 +38,14 @@ export const TOOL_META: Record<ToolKind, { title: string; w: number; h: number }
   friends: { title: 'Friends', w: 320, h: 432 },
   browser: { title: 'Browser', w: 760, h: 640 },
   reputation: { title: 'Reputation', w: 400, h: 560 },
-  worldmap: { title: 'World Map', w: 880, h: 620 }
+  worldmap: { title: 'World Map', w: 880, h: 620 },
+  dice: { title: 'Dice', w: 340, h: 460 }
 }
 
 export const TOOLS_BY_MODE: Record<CanvasMode, ToolKind[]> = {
   // The saved encounters live in the Initiative box's Encounters tab.
-  dm: ['notes', 'players', 'initiative', 'quests', 'reputation', 'worldmap', 'calendar', 'sessions', 'timer', 'codex', 'music', 'soundboard', 'browser', 'friends', 'whatsnew'],
-  player: ['notes', 'party', 'initiative', 'calendar', 'sessions', 'quests', 'reputation', 'worldmap', 'codex', 'browser', 'friends', 'whatsnew']
+  dm: ['notes', 'players', 'initiative', 'quests', 'reputation', 'worldmap', 'calendar', 'sessions', 'timer', 'codex', 'music', 'soundboard', 'browser', 'friends', 'whatsnew', 'dice'],
+  player: ['notes', 'party', 'initiative', 'dice', 'calendar', 'sessions', 'quests', 'reputation', 'worldmap', 'codex', 'browser', 'friends', 'whatsnew']
 }
 
 /**
@@ -62,8 +64,28 @@ export const TOOL_MINI: Partial<Record<ToolKind, { w: number; h: number }>> = {
   sessions: { w: 288, h: 128 }
 }
 
-/** Tools opened from the app's header (the Codex button, the version's What's New) rather than the canvas's bottom bar. */
-export const HEADER_TOOLS: ToolKind[] = ['codex', 'whatsnew', 'friends']
+/** The bottom bar's groups: each is one button that pops up its tools. Every tool a mode offers is in one of them. */
+export interface ToolGroup {
+  id: 'campaign' | 'table' | 'sound' | 'lookup' | 'social'
+  label: string
+  tools: ToolKind[]
+}
+
+export const TOOL_GROUPS: Record<CanvasMode, ToolGroup[]> = {
+  dm: [
+    { id: 'campaign', label: 'Campaign', tools: ['notes', 'quests', 'reputation', 'worldmap', 'calendar', 'sessions'] },
+    { id: 'table', label: 'Table', tools: ['players', 'initiative', 'dice'] },
+    { id: 'sound', label: 'Sound', tools: ['music', 'soundboard'] },
+    { id: 'lookup', label: 'Lookup', tools: ['codex', 'browser'] },
+    { id: 'social', label: 'Social', tools: ['friends', 'whatsnew'] }
+  ],
+  player: [
+    { id: 'campaign', label: 'Campaign', tools: ['notes', 'quests', 'reputation', 'worldmap', 'calendar', 'sessions'] },
+    { id: 'table', label: 'Table', tools: ['party', 'initiative', 'dice'] },
+    { id: 'lookup', label: 'Lookup', tools: ['codex', 'browser'] },
+    { id: 'social', label: 'Social', tools: ['friends', 'whatsnew'] }
+  ]
+}
 
 /**
  * The smallest box each tool's contents can be shown in (excluding the title
@@ -87,6 +109,7 @@ export const MIN_CONTENT: Record<string, { w: number; h: number }> = {
   browser: { w: 320, h: 240 },
   reputation: { w: 260, h: 220 },
   worldmap: { w: 320, h: 240 },
+  dice: { w: 240, h: 240 },
   note: { w: 280, h: 200 },
   character: { w: 520, h: 360 },
   partySheet: { w: 520, h: 360 },

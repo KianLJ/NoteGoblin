@@ -16,4 +16,8 @@ export interface Env {
   VAPID_PUBLIC_KEY?: string
   /** The matching private key as a JWK (JSON). Set with `wrangler secret put VAPID_PRIVATE_JWK`. */
   VAPID_PRIVATE_JWK?: string
+  /** The goblin assistant's Claude API key (goblin.ts). Set with `wrangler secret put ANTHROPIC_API_KEY`; the goblin is off without it. */
+  ANTHROPIC_API_KEY?: string
+  /** The goblin's monthly spend cap for the whole relay, in dollars (a var, not a secret); $5 when unset. */
+  GOBLIN_MONTHLY_CAP_USD?: string
 }

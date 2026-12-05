@@ -2,7 +2,7 @@
 // Grows as features (campaigns, characters, etc.) land in later build steps.
 
 import type { Ability, CharacterSheetData, SkillName } from './dnd5e'
-import type { AdminAccountSummary, FriendRequest, FriendSummary, RelayMessage, RelayNotification, RelayStatus, WhisperThread } from './relay'
+import type { AdminAccountSummary, FriendRequest, FriendSummary, GoblinAsk, GoblinReply, RelayMessage, RelayNotification, RelayStatus, WhisperThread } from './relay'
 import type { BusyBlock, PlanAnswer, PlannerState, PlanView, SessionPlan } from './planner'
 import type { InitiativeState, PlayerVisibleInitiativeState, SheetFromFight } from './encounter'
 import type { DiceRollLogEntry } from './dice'
@@ -793,6 +793,8 @@ export interface AppApi {
     // Persistent, generic notifications (friend requests, session invites, and
     // eventually DM messages) — stored relay-side so they survive being
     // offline, and pushed live over the same presence socket when online.
+    /** One question for the goblin assistant, answered through the relay (which keeps the daily limit). */
+    askGoblin: (ask: GoblinAsk) => Promise<ApiResult<GoblinReply>>
     notifications: {
       list: () => Promise<ApiResult<RelayNotification[]>>
       markRead: (id: string) => Promise<ApiResult<void>>

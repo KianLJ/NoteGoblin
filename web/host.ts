@@ -16,6 +16,7 @@ import { srdPack } from '@shared/content/srd'
 import type { ApiResult, CharacterSheet, Identity, LoginResult } from '@shared/ipc'
 import type { CloudCharacter } from '@shared/cloudCharacter'
 import type { CloudPackEntry, CloudPack } from '@shared/cloudPacks'
+import type { GoblinAsk } from '@shared/relay'
 import { packFileName, readPackFile, writePackFile } from '@shared/content/packFiles'
 import { contentPackSchema, type ContentPack } from '@shared/content/schema'
 import type { LibraryPack, PackImportResult } from '@shared/ipc'
@@ -180,6 +181,7 @@ handle('relay:friends:accept', (userId: unknown) =>
 )
 handle('relay:friends:decline', (userId: unknown) => withSession(async (t) => done(await relayClient.respondToRequest(t, String(userId), false))))
 handle('relay:friends:remove', (userId: unknown) => withSession(async (t) => done(await relayClient.removeFriend(t, String(userId)))))
+handle('relay:goblin:ask', (ask: unknown) => withSession((t) => relayClient.askGoblin(t, ask as GoblinAsk)))
 handle('relay:notifications:list', () => withSession((t) => relayClient.getNotifications(t)))
 handle('relay:notifications:mark-read', (id: unknown) =>
   withSession(async (t) => {

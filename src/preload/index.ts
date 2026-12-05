@@ -440,6 +440,7 @@ const api: AppApi = {
       ipcRenderer.on('relay:friends-changed', listener)
       return () => ipcRenderer.removeListener('relay:friends-changed', listener)
     },
+    askGoblin: (ask) => ipcRenderer.invoke('relay:goblin:ask', ask),
     notifications: {
       list: () => ipcRenderer.invoke('relay:notifications:list'),
       markRead: (id) => ipcRenderer.invoke('relay:notifications:mark-read', id)

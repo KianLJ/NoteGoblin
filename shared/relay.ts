@@ -79,3 +79,22 @@ export interface WhisperThread {
   lastCampaignName: string | null
   lastAt: string
 }
+
+/** One turn of a goblin assistant chat (relay/src/goblin.ts). */
+export interface GoblinTurn {
+  role: 'user' | 'assistant'
+  text: string
+}
+/** One ask: the chat so far (ending on the DM's question), and what the app looked up for it. 'stuck' asks about the open note. */
+export interface GoblinAsk {
+  mode: 'ask' | 'stuck'
+  /** A player's goblin keeps monster secrets and only sees what the player's app shows them. */
+  role: 'dm' | 'player'
+  turns: GoblinTurn[]
+  context: string
+}
+/** The goblin's reply, and how many asks are left today (null: no daily limit, for the admin account). */
+export interface GoblinReply {
+  reply: string
+  left: number | null
+}

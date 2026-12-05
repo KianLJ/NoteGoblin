@@ -111,7 +111,7 @@ import { readMark } from '@shared/battleMap'
 import type { BoardActor, CampaignBoards } from '@shared/boards'
 import type { BoardPresence } from '@server/relay/sessionProtocol'
 import type { PlayerVisibleInitiativeState } from '@shared/encounter'
-import type { AdminAccountSummary, FriendRequest, FriendSummary, RelayMessage, RelayNotification, WhisperThread } from '@shared/relay'
+import type { AdminAccountSummary, FriendRequest, FriendSummary, GoblinAsk, GoblinReply, RelayMessage, RelayNotification, WhisperThread } from '@shared/relay'
 import type { PlannerState } from '@shared/planner'
 import { normalizeWithOwnPacks } from '@shared/content/sheet'
 import { packFileName, readPackFile, writePackFile } from '@shared/content/packFiles'
@@ -2239,6 +2239,11 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
     return { ok: true, data: undefined }
   })
 
+  ipcMain.handle('relay:goblin:ask', async (_e, ask: GoblinAsk): Promise<ApiResult<GoblinReply>> => {
+    const session = getRelaySession()
+    if (!session) return { ok: false, error: 'Sign in to your NoteGoblin account to ask the goblin.' }
+    return relayClient.askGoblin(session.token, ask)
+  })
   ipcMain.handle('relay:notifications:list', async (): Promise<ApiResult<RelayNotification[]>> => {
     const session = getRelaySession()
     if (!session) return { ok: false, error: 'Not connected to the relay.' }

@@ -1,4 +1,5 @@
 import { setClassicLayout, useClassicLayout } from '../classic/classicLayout'
+import { setGoblinOn, useGoblinOn } from '../goblin/GoblinPanel'
 import { GoblinLoader } from '../../ui/GoblinLoader'
 import { isWebApp } from '../../platform'
 import type { WebPushState } from '@shared/ipc'
@@ -28,7 +29,7 @@ import {
 } from '../../theme'
 import type { Identity } from '@shared/ipc'
 import type { AdminAccountSummary } from '@shared/relay'
-import { getStoredSfxEnabled, getStoredSfxVolume, setSfxEnabled, setSfxVolume } from '../audio/soundSettings'
+import { getMix, getStoredSfxEnabled, getStoredSfxVolume, getStoredUiClicksEnabled, setMix, setSfxEnabled, setSfxVolume, setUiClicksEnabled, type MixChannel } from '../audio/soundSettings'
 import { playSfx } from '../audio/soundEffects'
 
 type SettingsSection = 'profile' | 'appearance' | 'sound' | 'notifications' | 'folder' | 'account' | 'admin' | 'about'
@@ -138,7 +139,7 @@ export function AccountButton({ displayName }: { displayName: string }): JSX.Ele
 const SECTIONS: { id: SettingsSection; label: string; about: string }[] = [
   { id: 'profile', label: 'Profile', about: 'The name other people see.' },
   { id: 'appearance', label: 'Appearance', about: 'Light or dark, the size of everything, fonts and colours.' },
-  { id: 'sound', label: 'Sound', about: 'The little sounds for dice, rests and people joining.' },
+  { id: 'sound', label: 'Sound', about: 'How loud the music, the sound effects and the app’s own little sounds are.' },
   { id: 'notifications', label: 'Notifications', about: 'Messages, invites and session plans on this phone or browser, even with NoteGoblin closed.' },
   { id: 'folder', label: 'Notes folder', about: 'Where your campaigns are kept on this computer.' },
   { id: 'account', label: 'Account', about: 'Your password, and staying signed in.' },
@@ -169,8 +170,11 @@ function SettingsWindow({ initialSection, onClose }: { initialSection: SettingsS
   const [fontScale, setFontScaleState] = useState<number>(() => getStoredFontScale())
   const [systemFonts, setSystemFonts] = useState<string[] | null>(null)
   const classicLayout = useClassicLayout()
+  const goblinOn = useGoblinOn()
   const [sfxEnabled, setSfxEnabledState] = useState<boolean>(() => getStoredSfxEnabled())
+  const [uiClicks, setUiClicks] = useState<boolean>(() => getStoredUiClicksEnabled())
   const [sfxVolume, setSfxVolumeState] = useState<number>(() => getStoredSfxVolume())
+  const [mix, setMixState] = useState<Record<MixChannel, number>>(() => ({ music: getMix('music'), sfx: getMix('sfx') }))
   const [signingOut, setSigningOut] = useState(false)
 
   const [adminError, setAdminError] = useState<string | null>(null)
@@ -211,6 +215,11 @@ function SettingsWindow({ initialSection, onClose }: { initialSection: SettingsS
   function chooseSfxVolume(volume: number): void {
     setSfxVolume(volume)
     setSfxVolumeState(volume)
+  }
+
+  function chooseMix(channel: MixChannel, volume: number): void {
+    setMix(channel, volume)
+    setMixState((m) => ({ ...m, [channel]: volume }))
   }
 
   function loadSystemFonts(): void {
@@ -489,6 +498,13 @@ function SettingsWindow({ initialSection, onClose }: { initialSection: SettingsS
                   </span>
                   <Switch checked={classicLayout} onChange={setClassicLayout} label="Classic layout" />
                 </label>
+                <label className="st-row st-row--click">
+                  <span className="st-row-text">
+                    <strong>Goblin assistant</strong>
+                    <small>A small chat box for DMs: spell, monster and rule questions, and a nudge when you're stuck. 30 questions a day.</small>
+                  </span>
+                  <Switch checked={goblinOn} onChange={setGoblinOn} label="Goblin assistant" />
+                </label>
               </div>
               <div className="st-group">
                 <div className="st-row st-row--stack">
@@ -535,13 +551,42 @@ function SettingsWindow({ initialSection, onClose }: { initialSection: SettingsS
               </div>
             </>
           ) : current.id === 'sound' ? (
+            <>
+            <div className="st-group">
+              {(
+                [
+                  ['music', 'Music & ambiance', 'The Goblin Bard’s music and ambient sounds, on top of the level the DM sets for the table.'],
+                  ['sfx', 'Sound effects', 'The sound board, and creature and spell sounds.']
+                ] as const
+              ).map(([channel, title, about]) => (
+                <div key={channel} className="st-row">
+                  <span className="st-row-text">
+                    <strong>{title}</strong>
+                    <small>{about}</small>
+                  </span>
+                  <div className="st-inline st-volume">
+                    <input
+                      type="range"
+                      className="gb-slider"
+                      min={0}
+                      max={1}
+                      step={0.05}
+                      value={mix[channel]}
+                      onChange={(e) => chooseMix(channel, Number(e.target.value))}
+                      aria-label={`${title} volume`}
+                    />
+                    <span className="st-value">{Math.round(mix[channel] * 100)}%</span>
+                  </div>
+                </div>
+              ))}
+            </div>
             <div className="st-group">
               <label className="st-row st-row--click">
                 <span className="st-row-text">
-                  <strong>Sound effects</strong>
-                  <small>Short cues for dice rolls, rests, and people joining or leaving. Never anything that gives away a private roll.</small>
+                  <strong>UI sounds</strong>
+                  <small>Short cues for dice rolls, rests, messages, and people joining or leaving. Never anything that gives away a private roll.</small>
                 </span>
-                <Switch checked={sfxEnabled} onChange={chooseSfxEnabled} label="Sound effects" />
+                <Switch checked={sfxEnabled} onChange={chooseSfxEnabled} label="UI sounds" />
               </label>
               <div className={`st-row${sfxEnabled ? '' : ' st-row--off'}`}>
                 <span className="st-row-text">
@@ -558,12 +603,27 @@ function SettingsWindow({ initialSection, onClose }: { initialSection: SettingsS
                     disabled={!sfxEnabled}
                     onChange={(e) => chooseSfxVolume(Number(e.target.value))}
                     onMouseUp={() => playSfx('diceRoll')}
-                    aria-label="Sound effects volume"
+                    aria-label="UI sounds volume"
                   />
                   <span className="st-value">{Math.round(sfxVolume * 100)}%</span>
                 </div>
               </div>
+              <label className={`st-row st-row--click${sfxEnabled ? '' : ' st-row--off'}`}>
+                <span className="st-row-text">
+                  <strong>Clicks and menus</strong>
+                  <small>A soft tick when you click, and a little pop when a menu or a box opens.</small>
+                </span>
+                <Switch
+                  checked={uiClicks}
+                  onChange={(on) => {
+                    setUiClicksEnabled(on)
+                    setUiClicks(on)
+                  }}
+                  label="Clicks and menus"
+                />
+              </label>
             </div>
+            </>
           ) : current.id === 'notifications' ? (
             <PushSettings />
           ) : current.id === 'folder' ? (

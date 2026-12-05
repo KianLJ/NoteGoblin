@@ -1,3 +1,4 @@
+import { playUi } from '../audio/uiSounds'
 import { forwardRef, useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { getStoredFontScale } from '../../theme'
 import { isWebApp } from '../../platform'
@@ -32,7 +33,8 @@ import {
 } from '@shared/canvasLayout'
 import { CanvasNode } from './CanvasNode'
 import { CanvasZoomContext } from './canvasZoom'
-import { DYNAMIC_SIZE, MIN_CONTENT, TOOL_META, TOOLS_BY_MODE, dynamicKind, type CanvasMode, type ToolKind } from '@shared/canvasTools'
+import { ToolGroups } from './ToolGroups'
+import { DYNAMIC_SIZE, MIN_CONTENT, TOOL_GROUPS, TOOL_META, TOOLS_BY_MODE, dynamicKind, type CanvasMode, type ToolKind } from '@shared/canvasTools'
 import { ContextMenu, type ContextMenuItem, type ContextMenuState } from '../../ui/ContextMenu'
 import { LayoutsMenu } from './LayoutsMenu'
 import { allEntries, restoreEntries } from './canvasEntries'
@@ -332,6 +334,7 @@ export const Canvas = forwardRef<CanvasHandle, CanvasProps>(function Canvas({ mo
   const openAt = useCallback(
     (id: string, boxSize: { w: number; h: number }, at?: CanvasPoint) => {
       if (!findNode(layout, id)) {
+        playUi('open')
         setLayout((l) =>
           addNode({ ...l, viewport: vpRef.current }, id, boxSize, size.w, size.h, at && { x: snap(at.x), y: snap(at.y), w: boxSize.w, h: boxSize.h })
         )
@@ -431,6 +434,7 @@ export const Canvas = forwardRef<CanvasHandle, CanvasProps>(function Canvas({ mo
 
   /** Closing a box, from its ✕ (on the canvas or the phone's tabs). */
   function closeItem(item: CanvasItem, node: NonNullable<(typeof rendered)[number]['node']>): void {
+    playUi('close')
     const isCollection = item.id.startsWith(COLLECTION_PREFIX)
     // Closing a collection's tile breaks it up: what's inside comes back out here, nothing's lost.
     // A session's is only shelved — kept whole, opened again from the Sessions box.
@@ -502,6 +506,9 @@ export const Canvas = forwardRef<CanvasHandle, CanvasProps>(function Canvas({ mo
 
   // The Browser box is Electron's own web view: a browser tab has the real thing.
   const tools = TOOLS_BY_MODE[mode].filter((kind) => !hiddenTools.includes(kind) && !(kind === 'browser' && isWebApp()))
+  // The bar's groups, holding only the tools this canvas offers right now.
+  const groups = TOOL_GROUPS[mode].map((g) => ({ ...g, tools: g.tools.filter((k) => tools.includes(k)) })).filter((g) => g.tools.length > 0)
+  const isToolOpen = (kind: ToolKind): boolean => !!findNode(layout, kind)
   const gridPx = GRID * vp.zoom
 
   if (phone) {
@@ -547,20 +554,15 @@ export const Canvas = forwardRef<CanvasHandle, CanvasProps>(function Canvas({ mo
         )}
         <div className="gb-phone-bar">
           <div className="gb-canvas-corner">{corner}</div>
-          <div className="gb-phone-tools" role="group" aria-label="Tools">
-            {tools.map((kind) => (
-              <button
-                key={kind}
-                type="button"
-                className={findNode(layout, kind) ? 'gb-dock-tool gb-dock-tool--open' : 'gb-dock-tool'}
-                data-kind={kind}
-                aria-label={TOOL_META[kind].title}
-                aria-pressed={front?.item.id === kind}
-                onClick={() => (findNode(layout, kind) ? show(items.find((i) => i.id === kind) ?? ({ id: kind } as CanvasItem)) : openTool(kind))}
-              >
-                {toolIcons[kind]}
-              </button>
-            ))}
+          <div className="gb-phone-tools">
+            <ToolGroups
+              compact
+              groups={groups}
+              icons={toolIcons}
+              isOpen={isToolOpen}
+              onOpen={(kind) => (findNode(layout, kind) ? show(items.find((i) => i.id === kind) ?? ({ id: kind } as CanvasItem)) : openTool(kind))}
+              onClose={closeTool}
+            />
             {dock}
           </div>
           <div className="gb-canvas-floating">{floating}</div>
@@ -678,29 +680,7 @@ export const Canvas = forwardRef<CanvasHandle, CanvasProps>(function Canvas({ mo
         {corner}
       </div>
       <div className="gb-canvas-toolbar" onPointerDown={(e) => e.stopPropagation()}>
-        <div className="gb-canvas-toolbar-group" role="group" aria-label="Tools">
-          {tools.map((kind) => {
-            const open = !!findNode(layout, kind)
-            return (
-              <button
-                key={kind}
-                type="button"
-                className={open ? 'gb-dock-tool gb-dock-tool--open' : 'gb-dock-tool'}
-                data-kind={kind}
-                data-label={open ? `${TOOL_META[kind].title} · right-click to close` : TOOL_META[kind].title}
-                aria-label={TOOL_META[kind].title}
-                aria-pressed={open}
-                onClick={() => openTool(kind)}
-                onContextMenu={(e) => {
-                  e.preventDefault()
-                  closeTool(kind)
-                }}
-              >
-                {toolIcons[kind]}
-              </button>
-            )
-          })}
-        </div>
+        <ToolGroups groups={groups} icons={toolIcons} isOpen={isToolOpen} onOpen={(kind) => openTool(kind)} onClose={closeTool} />
         {dock && (
           <>
             <div className="gb-canvas-toolbar-sep" />

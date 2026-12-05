@@ -514,24 +514,12 @@ export function AppShell({ displayName }: AppShellProps): JSX.Element {
           style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-3)', flexShrink: 0 }}
         >
           <div className="gb-topbar-group">
-          <button
-            type="button"
-            className="gb-topbtn"
-            title="Codex — right-click to close it"
-            aria-label="Codex"
-            onClick={() => {
-              if (classic) return setBestiaryOpen(true)
-              setWorkshopOpen(false)
-              setCombatOpen(false)
-              canvasRef.current?.openTool('codex')
-            }}
-            onContextMenu={(e) => {
-              e.preventDefault()
-              canvasRef.current?.closeTool('codex')
-            }}
-          >
-            <BestiaryIcon />
-          </button>
+          {/* On the canvas, the Codex and Friends open from the bottom bar's groups like every other tool. */}
+          {classic && (
+            <button type="button" className="gb-topbtn" title="Codex" aria-label="Codex" onClick={() => setBestiaryOpen(true)}>
+              <BestiaryIcon />
+            </button>
+          )}
           <button type="button" className="gb-topbtn" title="Content Packs" aria-label="Content Packs" onClick={() => setPacksOpen(true)}>
             <PacksIcon />
           </button>
@@ -590,18 +578,10 @@ export function AppShell({ displayName }: AppShellProps): JSX.Element {
             sessionId={mode === 'dm' ? hostedSessionId : playerSessionId}
             myUserId={myRelayUserId}
           />
-          {classic ? (
+          {classic && (
             <HeaderPopover width={300} trigger={(toggle) => <FriendsButton onOpen={toggle} />}>
               {toolFull(sharedTools.friends)}
             </HeaderPopover>
-          ) : (
-            <FriendsButton
-              onOpen={() => {
-                setWorkshopOpen(false)
-                setCombatOpen(false)
-                canvasRef.current?.openTool('friends')
-              }}
-            />
           )}
           </div>
           <span className="gb-appheader-version">

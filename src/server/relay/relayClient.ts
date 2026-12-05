@@ -1,4 +1,4 @@
-import type { AdminAccountSummary, FriendRequest, RelayMessage, RelayNotification, WhisperThread } from '@shared/relay'
+import type { AdminAccountSummary, FriendRequest, GoblinAsk, GoblinReply, RelayMessage, RelayNotification, WhisperThread } from '@shared/relay'
 import type { CloudCharacter } from '@shared/cloudCharacter'
 import type { CloudPack, CloudPackEntry } from '@shared/cloudPacks'
 import type { PlannerState } from '@shared/planner'
@@ -158,6 +158,10 @@ export function removeFriend(token: string, userId: string): Promise<ClientResul
 
 export function getNotifications(token: string): Promise<ClientResult<RelayNotification[]>> {
   return call('/notifications', 'GET', token)
+}
+
+export function askGoblin(token: string, ask: GoblinAsk): Promise<ClientResult<GoblinReply>> {
+  return call('/goblin', 'POST', token, ask)
 }
 
 export function markNotificationRead(token: string, id: string): Promise<ClientResult<{ ok: true }>> {

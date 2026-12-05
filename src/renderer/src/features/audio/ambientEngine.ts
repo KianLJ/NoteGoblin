@@ -1,4 +1,4 @@
-import { getStoredAmbientLevel, setStoredAmbientLevel, getStoredMusicBroadcastEnabled } from './soundSettings'
+import { getMix, getStoredAmbientLevel, onMixChange, setStoredAmbientLevel, getStoredMusicBroadcastEnabled } from './soundSettings'
 import { ambientLayersFor, findAmbientLayer } from '../../data/ambientLibrary'
 
 /**
@@ -22,6 +22,21 @@ const activeFades = new Map<HTMLAudioElement, ReturnType<typeof setInterval>>()
 // gets paused on a mood switch, even though its element (and last volume)
 // stays cached in case that mood gets picked again later.
 let activeGroupId: string | null = null
+// Each layer's own level (before your music volume from Settings → Sound scales it), to re-apply when that changes.
+const levels = new Map<HTMLAudioElement, number>()
+
+onMixChange((channel) => {
+  if (channel !== 'music') return
+  for (const [el, level] of levels) {
+    if (el.paused) continue
+    const fade = activeFades.get(el)
+    if (fade) {
+      clearInterval(fade)
+      activeFades.delete(el)
+    }
+    el.volume = level * getMix('music')
+  }
+})
 
 function keyFor(groupId: string, layerId: string): string {
   return `${groupId}:${layerId}`
@@ -62,7 +77,8 @@ function fadeElementVolume(el: HTMLAudioElement, to: number, fadeMs: number, onD
 export function setAmbientLayerLevel(groupId: string, layerId: string, url: string, level: number): void {
   const key = keyFor(groupId, layerId)
   const el = elementFor(url, key)
-  el.volume = Math.min(1, Math.max(0, level))
+  levels.set(el, Math.min(1, Math.max(0, level)))
+  el.volume = Math.min(1, Math.max(0, level)) * getMix('music')
   if (level > 0) {
     if (el.paused) void el.play().catch(() => {})
   } else {
@@ -83,7 +99,8 @@ export function fadeAmbientLayerLevel(groupId: string, layerId: string, url: str
     el.volume = 0
     void el.play().catch(() => {})
   }
-  fadeElementVolume(el, target, fadeMs, () => {
+  levels.set(el, target)
+  fadeElementVolume(el, target * getMix('music'), fadeMs, () => {
     if (target === 0) el.pause()
   })
 }

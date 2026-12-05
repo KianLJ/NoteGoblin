@@ -1,3 +1,5 @@
+import { listenForClicks } from '../features/audio/uiSounds'
+import { useAppTooltips } from '../ui/appTooltips'
 // Dev-only: the character sheet on its own, with window.goblin stubbed, for
 // checking its layout in a plain browser (see vite.sheet-preview.config.ts).
 // Never imported by the app.
@@ -5,7 +7,7 @@ import { readBusy, readPlan, withoutSuggestion, withSuggestion, withVote } from 
 import type { BusyBlock } from '@shared/planner'
 import { type PlanAnswer, type PlannerState, type PlanView, type SessionPlan } from '@shared/planner'
 import { applyBoardChange, type CampaignBoards } from '@shared/boards'
-import React, { useMemo, useState } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import ReactDOM from 'react-dom/client'
 import type { CharacterSheet } from '@shared/ipc'
 import { emptyCharacterSheet, type CharacterSheetData } from '@shared/dnd5e'
@@ -424,6 +426,17 @@ const plannerApi = {
 
 const relayApi = {
   planner: plannerApi,
+  // The goblin answers after a moment with a made-up reply, to see the chat without the relay.
+  askGoblin: async () => {
+    await new Promise((r) => setTimeout(r, 1200))
+    return {
+      ok: true,
+      data: {
+        reply: 'Fair, but it bites. One **Young Green Dragon** (CR 8) is a **Hard** fight for four level-5s.\n\n- Its **poison breath** recharges on a 5–6, so expect it twice.\n- It flies: give the party cover or a ceiling.\n\nWhere in its lair could they break line of sight?',
+        left: 27
+      }
+    }
+  },
   onPlannerChanged: () => () => {},
   status: async () => 'connected',
   myUserId: async () => 'me',
@@ -677,9 +690,11 @@ const handoutsApi = {
     return () => handoutListeners.delete(l)
   }
 }
+// No update in the preview: the header's update status just stays quiet.
+const updatesApi = { getStatus: async () => ({ state: 'idle' }), onStatus: () => () => {}, check: async () => {}, install: async () => {} }
 ;(window as unknown as { goblin: unknown }).goblin = new Proxy(
   {},
-  { get: (_t, key) => (key === 'identity' ? identityApi : key === 'messages' ? messagesApi : key === 'relay' ? relayApi : key === 'packs' ? packsApi : key === 'campaignPacks' ? campaignPacksApi : key === 'music' ? musicApi : key === 'calendar' ? calendarApi : key === 'vehicles' ? vehiclesApi : key === 'battleMap' ? battleMapApi : key === 'initiative' ? initiativeApi : key === 'characters' ? charactersApi : key === 'handouts' ? handoutsApi : key === 'quests' ? questsApi : key === 'stash' ? stashApi : key === 'reputation' ? reputationApi : key === 'worldMap' ? worldMapApi : key === 'campaigns' ? campaignsApi : key === 'props' ? propsApi : key === 'boards' ? boardsApi : base[key]) }
+  { get: (_t, key) => (key === 'identity' ? identityApi : key === 'messages' ? messagesApi : key === 'relay' ? relayApi : key === 'packs' ? packsApi : key === 'campaignPacks' ? campaignPacksApi : key === 'music' ? musicApi : key === 'calendar' ? calendarApi : key === 'vehicles' ? vehiclesApi : key === 'battleMap' ? battleMapApi : key === 'initiative' ? initiativeApi : key === 'characters' ? charactersApi : key === 'handouts' ? handoutsApi : key === 'quests' ? questsApi : key === 'stash' ? stashApi : key === 'reputation' ? reputationApi : key === 'worldMap' ? worldMapApi : key === 'campaigns' ? campaignsApi : key === 'props' ? propsApi : key === 'boards' ? boardsApi : key === 'updates' ? updatesApi : base[key]) }
 )
 
 // A demo pack with a starship, for the vehicles preview's "Add a vehicle".
@@ -782,11 +797,19 @@ function Preview(): JSX.Element {
   )
 }
 
+/** The app's own hover tooltips here too, as in App.tsx. */
+function PreviewTooltips(): null {
+  useAppTooltips()
+  useEffect(listenForClicks, [])
+  return null
+}
+
 initTheme()
 applyFont(getStoredFontId())
 applyFontScale(getStoredFontScale())
 ReactDOM.createRoot(document.getElementById('root') as HTMLElement).render(
   <React.StrictMode>
+    <PreviewTooltips />
     {new URLSearchParams(location.search).has('account') ? (
       <div style={{ padding: 16, background: 'var(--bg-canvas)', minHeight: '100vh' }}>
         <AccountButton displayName="Kian" />

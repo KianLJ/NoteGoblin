@@ -1,5 +1,5 @@
 import { findSfxCue, pickSfxVariant, findClassFeatureSfxCue, findTurnFlowCue, findSpellCastSfxCue, findMonsterSfxCue } from '../../data/sfxLibrary'
-import { getStoredSfxBoardVolume, getStoredSfxBoardBroadcastEnabled } from './soundSettings'
+import { getMix, getStoredSfxBoardVolume, getStoredSfxBoardBroadcastEnabled } from './soundSettings'
 import { getCustomEntitySfxUrl } from './customEntitySfxStore'
 import { findCustomTrack } from './customMusicStore'
 import { base64ToBlobUrl } from './musicEngine'
@@ -28,7 +28,7 @@ function randomPitch(): number {
 /** Plays one cue locally — a fresh Audio element each time (unlike soundEffects.ts's cached-and-cloned UI cues) since Sound Board cues are triggered far less often and never need the cloning trick's low-latency guarantee. Each play gets its own small random pitch variation (see PITCH_VARIATION) — picked independently here, not broadcast, so a synced table hears a slightly different detune from each other too, same as the variant-take pick already does. */
 function playLocal(url: string): void {
   const instance = new Audio(url)
-  instance.volume = getStoredSfxBoardVolume()
+  instance.volume = getStoredSfxBoardVolume() * getMix('sfx')
   // Chromium defaults preservesPitch to true, which time-stretches to keep
   // pitch constant as playbackRate changes — the opposite of what a pitch
   // variation needs (see soundEffects.ts's playSfx for the same fix).

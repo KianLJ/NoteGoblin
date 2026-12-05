@@ -9,6 +9,8 @@
     "relay/src/lib/loginLimit.ts",
     "relay/src/lib/planner.ts",
     "relay/src/lib/webPush.ts",
+    "relay/src/goblin.ts",
+    "src/renderer/src/features/goblin/goblinContext.ts",
     "src/renderer/src/wikilink.ts",
     "src/renderer/src/markdownTable.ts",
     "src/renderer/src/features/campaigns/noteEditorMenu.ts",

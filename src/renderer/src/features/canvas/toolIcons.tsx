@@ -7,6 +7,7 @@ import { UserIcon } from '../player/icons'
 import type { ToolKind } from '@shared/canvasTools'
 import { TimerIcon } from './SessionTimer'
 import { BrowserIcon } from '../browser/BrowserPanel'
+import { DiceIcon } from '../campaigns/panelIcons'
 
 export const TOOL_ICONS: Record<ToolKind, ReactNode> = {
   notes: <FolderIcon />,
@@ -33,6 +34,7 @@ export const TOOL_ICONS: Record<ToolKind, ReactNode> = {
   soundboard: <SoundBoardIcon />,
   friends: <UserIcon />,
   browser: <BrowserIcon />,
+  dice: <DiceIcon />,
   // A folded map.
   worldmap: (
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">

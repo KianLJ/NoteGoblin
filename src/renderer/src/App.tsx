@@ -1,3 +1,5 @@
+import { listenForClicks } from './features/audio/uiSounds'
+import { useAppTooltips } from './ui/appTooltips'
 import { useEffect, useState, type ReactNode } from 'react'
 import { LoginScreen } from './features/auth/LoginScreen'
 import { onIdentitySwitched } from './features/auth/identityEvents'
@@ -88,6 +90,8 @@ function App(): JSX.Element {
  * local coordinate system no longer match once scale isn't 1.
  */
 function ScaledApp({ children }: { children: ReactNode }): JSX.Element {
+  useAppTooltips()
+  useEffect(listenForClicks, [])
   return (
     <div
       style={{

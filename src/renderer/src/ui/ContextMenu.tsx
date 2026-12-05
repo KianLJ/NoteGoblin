@@ -1,3 +1,4 @@
+import { playUi } from '../features/audio/uiSounds'
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { getStoredFontScale } from '../theme'
 import { useMountAnimation } from './useMountAnimation'
@@ -63,6 +64,10 @@ export function ContextMenu({
     setPos({ x: Math.max(EDGE, x), y: Math.max(EDGE, y) })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, rendered])
+
+  useEffect(() => {
+    if (state) playUi('menu')
+  }, [state])
 
   useEffect(() => {
     if (!state) return

@@ -30,7 +30,7 @@ import type { PackMonster } from '../../data/packMonsters'
 import { entryItems } from '../canvas/entryItems'
 import { CharacterSheetEditor } from '../player/CharacterSheetEditor'
 import { UserIcon } from '../player/icons'
-import { DiceButton } from '../dice/DiceButton'
+import { DiceTray } from '../dice/DiceTray'
 import { TestPlayersMenu } from '../combat/TestPlayersMenu'
 import { setEncounter, switchToEncounterBattle } from '../combat/encounterStore'
 import { Canvas, type CanvasHandle, type CanvasPoint } from '../canvas/Canvas'
@@ -51,7 +51,7 @@ import {
   sessionCollections,
   snap
 } from '@shared/canvasLayout'
-import { DYNAMIC_SIZE, HEADER_TOOLS, TOOL_META, TOOLS_BY_MODE } from '@shared/canvasTools'
+import { DYNAMIC_SIZE, TOOL_META, TOOLS_BY_MODE } from '@shared/canvasTools'
 import type { ContextMenuItem } from '../../ui/ContextMenu'
 import { TOOL_ICONS } from '../canvas/toolIcons'
 import { QuickSearch, QuickSearchButton, noteTarget, useQuickSearchKey } from '../canvas/QuickSearch'
@@ -60,6 +60,7 @@ import type { Campaign, CharacterSheet } from '@shared/ipc'
 import type { BestiaryMonster } from '../../data/bestiary'
 import type { SessionDeck } from '@shared/sessionDeck'
 import { Button } from '../../ui/Button'
+import { GoblinButton, useGoblinOn } from '../goblin/GoblinPanel'
 
 /** A scene's box in its session's collection. */
 // Room for the scene's cues at the top and still a good stretch of writing space under them.
@@ -359,8 +360,12 @@ export function CampaignWorkspace({
     canvasRef.current?.reveal(`note:${noteId}`)
   }
 
+  const goblinOn = useGoblinOn()
+  const activeNote = (notes ?? []).find((n) => n.id === workspace.activeId) ?? null
+
   const tools: ToolContents = {
     ...sharedTools,
+    dice: <DiceTray sessionId={hostedSessionId ?? null} />,
     notes: (
       <NoteSidebar
         notes={notes ?? []}
@@ -572,7 +577,7 @@ export function CampaignWorkspace({
       })
     )
     // The built-in tools aren't new things, so they're not under Add: one Tools ▸ to open any that's closed, here.
-    const closedTools = TOOLS_BY_MODE.dm.filter((kind) => tools[kind] !== undefined && !HEADER_TOOLS.includes(kind) && !findNode(layout, kind))
+    const closedTools = TOOLS_BY_MODE.dm.filter((kind) => tools[kind] !== undefined && !findNode(layout, kind))
     if (closedTools.length > 0) {
       open.push({
         label: 'Open a tool here',
@@ -593,7 +598,7 @@ export function CampaignWorkspace({
         quests={{ campaignId: campaign?.id ?? null, sessionId: null, onOpen: () => canvasRef.current?.openTool('quests'), onOpenTool: (tool) => canvasRef.current?.openTool(tool) }}
         onOpenPage={(url) => canvasRef.current?.openBrowser(url)}
         tools={TOOLS_BY_MODE.dm
-          .filter((kind) => !HEADER_TOOLS.includes(kind))
+          .filter((kind) => tools[kind] !== undefined)
           .map((kind) => ({ id: kind, name: TOOL_META[kind].title, hint: 'Tool', icon: TOOL_ICONS[kind], onSelect: () => canvasRef.current?.openTool(kind) }))}
         notes={(notes ?? []).map((note) =>
           noteTarget(note, () => {
@@ -674,9 +679,18 @@ export function CampaignWorkspace({
         items={items}
         toolIcons={TOOL_ICONS}
         // The timer has its own live button in the dock (below), not a plain icon.
-        hiddenTools={[...HEADER_TOOLS, 'timer', ...(shared.active?.hiddenTools ?? [])]}
+        hiddenTools={['timer', ...(shared.active?.hiddenTools ?? [])]}
         dock={<TimerDockButton onOpen={() => canvasRef.current?.openTool('timer')} onClose={() => canvasRef.current?.closeTool('timer')} />}
-        floating={<DiceButton sessionId={hostedSessionId ?? null} />}
+        floating={
+          goblinOn ? (
+            <GoblinButton
+              partyLevels={knownSheets.map((k) => k.sheet.classes.reduce((sum, cl) => sum + cl.level, 0) || 1)}
+              openNote={activeNote}
+              sheets={knownSheets.map((k) => k.sheet)}
+              onOpenMonster={(m) => openMonster(m)}
+            />
+          ) : undefined
+        }
         contextMenu={contextMenu}
         shared={!!shared.active}
         overlay={shared.active?.overlay}

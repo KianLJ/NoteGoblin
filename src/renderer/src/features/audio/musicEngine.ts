@@ -1,5 +1,5 @@
 import { MUSIC_LIBRARY, findTrack, type MusicTrack } from '../../data/musicLibrary'
-import { getStoredMusicVolume, setMusicVolume, getStoredMusicBroadcastEnabled } from './soundSettings'
+import { getMix, getStoredMusicVolume, onMixChange, setMusicVolume, getStoredMusicBroadcastEnabled } from './soundSettings'
 import { getCustomTracks, findCustomTrack, findCustomTrackGroupId } from './customMusicStore'
 import { switchAmbientMood } from './ambientEngine'
 
@@ -93,7 +93,7 @@ function fadeElementVolume(el: HTMLAudioElement, to: number, fadeMs: number, onD
 
 /** Crossfades from whatever's currently playing to a brand-new element for `url` (or to silence, if `url` is null) — used only for an actual track change (a new mood, a skip), never for pause/resume, which keep the same element (and its playback position) alive instead. */
 function crossfadeTo(url: string | null, fadeMs: number): void {
-  const targetVolume = getStoredMusicVolume()
+  const targetVolume = getStoredMusicVolume() * getMix('music')
   const outgoing = currentAudio
   let incoming: HTMLAudioElement | null = null
 
@@ -124,8 +124,13 @@ export function applyLiveVolume(volume: number): void {
     clearInterval(existing)
     activeFades.delete(currentAudio)
   }
-  currentAudio.volume = volume
+  currentAudio.volume = volume * getMix('music')
 }
+
+// Your own music volume (Settings → Sound) applies straight away to what's playing.
+onMixChange((channel) => {
+  if (channel === 'music' && playing) applyLiveVolume(getStoredMusicVolume())
+})
 
 /**
  * Hard-stops whatever's currently playing and clears every bit of state
@@ -213,7 +218,7 @@ function resumeCurrent(fadeMs: number): void {
   void currentAudio.play().catch(() => {
     /* autoplay blocked or similar — not worth surfacing */
   })
-  fadeElementVolume(currentAudio, getStoredMusicVolume(), fadeMs)
+  fadeElementVolume(currentAudio, getStoredMusicVolume() * getMix('music'), fadeMs)
   notify()
 }
 

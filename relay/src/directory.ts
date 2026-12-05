@@ -4,6 +4,7 @@ import { hashPassword, verifyPassword } from './lib/hash'
 import { signToken, verifyToken } from './lib/token'
 import { LOCKED_MESSAGE, isLocked, withFailure, type LoginFailures } from './lib/loginLimit'
 import { INTERNAL_HEADER, notificationPush, readPushTarget, sendPush, TABLE_KINDS, tablePush, type PushMessage, type PushTarget, type TableKind, type VapidKeys } from './lib/webPush'
+import { askGoblin, DAILY_ASKS, MONTHLY_CAP_MICRO, readGoblinRequest } from './goblin'
 import { busyTimesOnly, readBusy, readPlan, whoToPing, withoutSuggestion, withSuggestion, withVote, type BusyBlock, type PlanView, type SessionPlan } from './lib/planner'
 
 /**
@@ -204,6 +205,7 @@ export class Directory extends Server<Env> {
     if (req.method === 'GET' && segments[segments.length - 2] === 'packs') return this.handleGetPack(req, action)
     if (req.method === 'POST' && segments[segments.length - 2] === 'packs') return this.handleSetPack(req, action)
     if (req.method === 'POST' && segments[segments.length - 2] === 'packs-delete') return this.handleDeletePack(req, action)
+    if (req.method === 'POST' && action === 'goblin') return this.handleGoblin(req)
     if (req.method === 'GET' && action === 'friends') return this.handleListFriends(req)
     if (req.method === 'POST' && action === 'request') return this.handleSendRequest(req)
     if (req.method === 'POST' && action === 'accept') return this.handleRespondRequest(req, true)
@@ -499,6 +501,39 @@ export class Directory extends Server<Env> {
     if (!account) return json({ error: 'Unauthorized' }, 401)
     await this.ctx.storage.delete(`character:${account.id}:${characterId}`)
     return json({ ok: true })
+  }
+
+  /** One ask of the goblin assistant (goblin.ts), within the account's daily asks and the relay's monthly spend cap. */
+  private async handleGoblin(req: Request): Promise<Response> {
+    const account = await this.authenticate(req)
+    if (!account) return json({ error: 'Unauthorized' }, 401)
+    const apiKey = this.env.ANTHROPIC_API_KEY
+    if (!apiKey) return json({ error: 'The goblin is asleep right now (it isn’t set up on this relay).' }, 503)
+    const ask = readGoblinRequest(await req.json().catch(() => null))
+    if (typeof ask === 'string') return badRequest(ask)
+
+    const now = new Date().toISOString()
+    const dayKey = `goblin-day:${account.id}:${now.slice(0, 10)}`
+    const monthKey = `goblin-month:${now.slice(0, 7)}`
+    const capUsd = Number(this.env.GOBLIN_MONTHLY_CAP_USD)
+    const cap = Number.isFinite(capUsd) && capUsd > 0 ? Math.round(capUsd * 1_000_000) : MONTHLY_CAP_MICRO
+    // The admin account, and a relay running locally (`npm run relay:dev`), have no daily limit; the monthly cap still applies.
+    const host = new URL(req.url).hostname
+    const unlimited = host === 'localhost' || host === '127.0.0.1' || (await this.isAdmin(req))
+    const used = (await this.ctx.storage.get<number>(dayKey)) ?? 0
+    if (!unlimited && used >= DAILY_ASKS) return json({ error: `That’s all ${DAILY_ASKS} questions for today. The goblin is back tomorrow.`, left: 0 }, 429)
+    if (((await this.ctx.storage.get<number>(monthKey)) ?? 0) >= cap) return json({ error: 'The goblin has run out of questions for this month. It’s back next month.', left: 0 }, 429)
+    // Counted before the call, so asks sent at the same moment can't slip past the limit; handed back if it fails.
+    await this.ctx.storage.put(dayKey, used + 1)
+    try {
+      const { reply, cost } = await askGoblin(apiKey, ask)
+      await this.ctx.storage.put(monthKey, ((await this.ctx.storage.get<number>(monthKey)) ?? 0) + cost)
+      return json({ reply, left: unlimited ? null : DAILY_ASKS - used - 1 })
+    } catch (err) {
+      await this.ctx.storage.put(dayKey, Math.max(0, ((await this.ctx.storage.get<number>(dayKey)) ?? 1) - 1))
+      console.error('goblin ask failed', err)
+      return json({ error: 'The goblin couldn’t answer just now. Try again in a minute.' }, 502)
+    }
   }
 
   private async handleListFriends(req: Request): Promise<Response> {
