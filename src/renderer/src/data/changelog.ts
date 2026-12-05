@@ -7,6 +7,17 @@ export interface ChangelogEntry {
 /** Newest first. Add a new entry here whenever package.json's version is bumped — VersionBadge/Changelog render straight from this list, so a future release just means a new entry at the top. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.21.0',
+    title: 'Meet the goblin',
+    highlights: [
+      'A goblin assistant in the canvas corner (Ctrl+G): rules, spells, monsters, your homebrew, fair fights, and a nudge when you’re stuck',
+      'Players get the goblin too, for rules, quests and what to do next, without monster or plot secrets',
+      'The bottom toolbar is grouped into Campaign, Table, Sound, Lookup and Social, and the dice live in Table',
+      'Hover tips match your colours and font, and music, sound effects and the interface each have their own volume',
+      'Small interface sounds for clicks and menus, and the planner shows the time under your pointer'
+    ]
+  },
+  {
     version: '0.20.0',
     title: 'Your homebrew, everywhere',
     highlights: [

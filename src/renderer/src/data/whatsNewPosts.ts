@@ -53,6 +53,29 @@ export interface WhatsNewPost {
 /** Newest first. Each version's post shows once you're running that version (it needs a CHANGELOG entry too). */
 export const WHATS_NEW_POSTS: WhatsNewPost[] = [
   {
+    version: '0.21.0',
+    title: 'Meet the goblin',
+    intro: 'A small helper has moved into the corner of your canvas.',
+    sections: [
+      {
+        heading: 'The goblin assistant',
+        body: 'Click the goblin in the bottom-right corner, or press Ctrl+G, and ask about a spell, a rule, a monster or your homebrew, or whether a fight is fair for your party. Pressed for ideas? Stuck? asks you a few questions about the note you have open. You get 30 questions a day, and you can turn the goblin off in Settings → Appearance.'
+      },
+      {
+        heading: 'A goblin for players',
+        body: 'Players get the goblin too: rules, spells, their own homebrew, and advice from their quests and open note on what to try next. It keeps the DM’s secrets, so no monster stats and no guessing at the plot.'
+      },
+      {
+        heading: 'A tidier toolbar',
+        body: 'The tools along the bottom are now grouped into Campaign, Table, Sound, Lookup and Social. Click a group to see its tools, and dots show which are open. The dice roller now lives under Table.'
+      },
+      {
+        heading: 'Looks and sounds',
+        body: 'Hover tips now use your colours and font. Settings → Sound has separate volumes for music and ambiance, sound effects and the interface, plus small sounds for clicks and menus you can switch off. In the planner, the time under your pointer shows beside it as you mark busy times or propose a session.'
+      }
+    ]
+  },
+  {
     version: '0.20.0',
     title: 'Your homebrew, everywhere',
     intro: 'Your packs now go where you go.',
