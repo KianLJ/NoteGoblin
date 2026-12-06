@@ -65,16 +65,43 @@ export async function pushCampaignIfNewer(db: DatabaseType, campaignId: string, 
   const localVersion = exported.data.campaignJson.contentVersion
   if (!localVersion) return
 
-  const remote = await relayClient.getCampaignSnapshot(session.token, campaignId)
-  if (remote.ok && remote.data.updatedAt >= localVersion) return
+  // The account's list says how new each synced copy is without downloading any of them. A copy from before the
+  // rest of the campaign synced (no extras) is pushed again even at the same version, so it gains them.
+  const list = await relayClient.listCampaignSnapshots(session.token)
+  if (!list.ok) return
+  const remote = list.data.find((c) => c.campaignId === campaignId)
+  if (remote && remote.updatedAt >= localVersion && remote.hasExtras) return
 
   await relayClient.setCampaignSnapshot(session.token, campaignId, {
     name: exported.data.campaignJson.name,
     updatedAt: localVersion,
     campaignJson: exported.data.campaignJson,
     notes: exported.data.notes,
-    folders: exported.data.folders
+    folders: exported.data.folders,
+    extras: campaignService.exportCampaignExtras(db, campaignId)
   })
+}
+
+/**
+ * Pushes any of your campaigns that changed since last looked, every few seconds: a battle map, quest or world
+ * map change marks its campaign changed in the database itself (hostDb.ts's triggers), not through a handler that
+ * could schedule a push. The first look covers every campaign, so one that's never synced its extras gets them.
+ */
+const seenVersions = new Map<string, string>()
+export function startCampaignPushSweep(me: () => { db: DatabaseType; userId: string } | null): void {
+  const sweep = (): void => {
+    const current = getRelaySession() ? me() : null
+    if (!current) return
+    const rows = current.db
+      .prepare('SELECT id, content_version FROM campaigns WHERE dm_user_id = ? AND content_version IS NOT NULL')
+      .all(current.userId) as Array<{ id: string; content_version: string }>
+    for (const row of rows) {
+      if (seenVersions.get(row.id) === row.content_version) continue
+      seenVersions.set(row.id, row.content_version)
+      schedulePushCampaign(current.db, row.id, current.userId)
+    }
+  }
+  setInterval(sweep, 5000)
 }
 
 function isNoteRow(value: unknown): value is NoteRow {
@@ -101,22 +128,28 @@ export async function pullCampaignIfNewer(
   const session = getRelaySession()
   if (!session) return
 
-  const remote = await relayClient.getCampaignSnapshot(session.token, campaignId)
-  if (!remote.ok) return
-
   const exported = campaignService.exportCampaignSnapshot(db, campaignId, userId)
   const localVersion = (exported.ok && exported.data.campaignJson.contentVersion) || ''
-  if (remote.data.updatedAt <= localVersion) return
+  // Only downloads the copy (which can be megabytes of map pictures) once the list says it's newer.
+  const list = await relayClient.listCampaignSnapshots(session.token)
+  const summary = list.ok ? list.data.find((c) => c.campaignId === campaignId) : undefined
+  if (!summary || summary.updatedAt <= localVersion) return
+
+  const remote = await relayClient.getCampaignSnapshot(session.token, campaignId)
+  if (!remote.ok || remote.data.updatedAt <= localVersion) return
 
   const notes = remote.data.notes.filter(isNoteRow)
   const folders = remote.data.folders.filter(isFolderRow)
   const result = campaignService.importCampaignSnapshot(db, campaignId, userId, {
     notes,
     folders,
-    contentVersion: remote.data.updatedAt
+    contentVersion: remote.data.updatedAt,
+    extras: remote.data.extras
   })
+  seenVersions.set(campaignId, remote.data.updatedAt)
   if (result.ok && !window.isDestroyed()) {
     window.webContents.send('ws:campaign-changed', { sessionId: '', campaignId })
+    window.webContents.send('campaign:synced', campaignId)
   }
 }
 
@@ -171,10 +204,13 @@ export async function discoverAndSyncCampaigns(db: DatabaseType, userId: string,
     const imported = campaignService.importCampaignSnapshot(db, created.id, userId, {
       notes,
       folders,
-      contentVersion: remote.data.updatedAt
+      contentVersion: remote.data.updatedAt,
+      extras: remote.data.extras
     })
+    seenVersions.set(created.id, remote.data.updatedAt)
     if (imported.ok && !window.isDestroyed()) {
       window.webContents.send('ws:campaign-changed', { sessionId: '', campaignId: created.id })
+      window.webContents.send('campaign:synced', created.id)
     }
   }
 }

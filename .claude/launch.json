@@ -36,6 +36,19 @@
       "env": {
         "NOTEGOBLIN_RELAY_URL": "http://127.0.0.1:8787"
       }
+    },
+    {
+      "name": "relay-local",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "wrangler",
+        "dev",
+        "--config",
+        "relay/wrangler.jsonc",
+        "--port",
+        "8787"
+      ],
+      "port": 8787
     }
   ]
 }

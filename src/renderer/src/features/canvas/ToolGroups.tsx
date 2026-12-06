@@ -4,7 +4,7 @@ import { TOOL_META, type ToolGroup, type ToolKind } from '@shared/canvasTools'
 import { useFriends } from '../friends/useFriends'
 
 /** Which tool's icon stands for each group on its button. */
-const GROUP_ICON: Record<ToolGroup['id'], ToolKind> = {
+export const GROUP_ICON: Record<ToolGroup['id'], ToolKind> = {
   campaign: 'worldmap',
   table: 'initiative',
   sound: 'music',
@@ -88,7 +88,7 @@ export function ToolGroups({ groups, icons, isOpen, onOpen, onClose, compact = f
               data-kind={GROUP_ICON[group.id]}
               aria-haspopup="menu"
               aria-expanded={shown}
-              aria-label={compact ? group.label : undefined}
+              aria-label={group.label}
               onClick={() => {
                 if (!shown) playUi('menu')
                 setOpenId(shown ? null : group.id)

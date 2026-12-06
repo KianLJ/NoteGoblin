@@ -370,6 +370,8 @@ export interface AppApi {
     onChanged: (callback: (event: CampaignChangeEvent) => void) => () => void
     /** Fires (player side only) when the DM switches their active campaign — call getActive/joinActive again on receipt. */
     onActiveChanged: (callback: () => void) => () => void
+    /** A newer copy of one of your campaigns came in from your account (your other device saved it). */
+    onSynced: (callback: (campaignId: string) => void) => () => void
   }
   notes: {
     list: (campaignId: string, sessionId?: string) => Promise<ApiResult<Note[]>>

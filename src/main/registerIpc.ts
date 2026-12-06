@@ -18,7 +18,7 @@ import { SnapshotRepo, type CampaignSnapshot } from '@server/repositories/snapsh
 import { CampaignPackRepo, PackLibraryRepo } from '@server/repositories/packRepo'
 import { emptyCharacterSheet, type CharacterSheetData } from '@shared/dnd5e'
 import { syncRelayAccount, changeRelayPassword, clearRelaySession, pullAndSendPrefs } from './relaySync'
-import { pullCampaignIfNewer, schedulePushCampaign, discoverAndSyncCampaigns, forgetCampaign } from './campaignContentSync'
+import { pullCampaignIfNewer, schedulePushCampaign, discoverAndSyncCampaigns, forgetCampaign, startCampaignPushSweep } from './campaignContentSync'
 import { queueCloudCharacter, queueCloudCharacterRemoval } from './characterCloudSync'
 import { initPackCloudSync, queueCloudPack, queueCloudPackRemoval } from './packCloudSync'
 import type { CloudCharacter } from '@shared/cloudCharacter'
@@ -610,6 +610,13 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
       return { error: hostUserMigrationFailure }
     }
   }
+
+  // Your campaigns' battle maps, quests and the rest follow you to your other devices once they change.
+  startCampaignPushSweep(() => {
+    if (!getCurrentIdentity()) return null
+    const me = ensureMyHostUser()
+    return 'error' in me ? null : me
+  })
 
   /**
    * Runs a campaignService call on the DM's own local (non-relay) path and

@@ -5,6 +5,9 @@ import type { SessionDeck } from '@shared/sessionDeck'
 import type { ContentPack } from '@shared/content/schema'
 import { playSfx } from '../audio/soundEffects'
 
+/** The character you last had open on this device, opened again next time. */
+const LAST_CHARACTER_KEY = 'gb-last-character'
+
 export type PlayerTabRef = { kind: 'character'; id: string } | { kind: 'note'; id: string }
 
 function sameTab(a: PlayerTabRef, b: PlayerTabRef): boolean {
@@ -133,10 +136,16 @@ export function usePlayerWorkspace(sessionId: string | undefined, myUserId: stri
   // cleared just because you switched to a note tab, so the table's view of
   // "who you're playing" survives you reading/writing notes.
   useEffect(() => {
-    if (activeTab?.kind === 'character') setLastCharacterId(activeTab.id)
+    if (activeTab?.kind !== 'character') return
+    setLastCharacterId(activeTab.id)
+    try {
+      localStorage.setItem(LAST_CHARACTER_KEY, activeTab.id)
+    } catch {
+      /* not remembered */
+    }
   }, [activeTab])
 
-  /** Runs once at startup (see the mount effect below) — characters come back ordered most-recently-updated first, so opening the first one here means whichever character you were last working on is already up when you switch into player mode, instead of landing on an empty state. */
+  /** Runs once at startup (see the mount effect below): opens the character you last had open on this device, else the most recently updated one (characters come back in that order), instead of landing on an empty state. */
   function refreshCharacters(): void {
     window.goblin.characters.list().then((result) => {
       if (!result.ok) {
@@ -145,7 +154,8 @@ export function usePlayerWorkspace(sessionId: string | undefined, myUserId: stri
       }
       setCharacters(result.data)
       if (result.data.length > 0) {
-        openTab({ kind: 'character', id: result.data[0].id })
+        const last = localStorage.getItem(LAST_CHARACTER_KEY)
+        openTab({ kind: 'character', id: result.data.find((c) => c.id === last)?.id ?? result.data[0].id })
       }
     })
   }

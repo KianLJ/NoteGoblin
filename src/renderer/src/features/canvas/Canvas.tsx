@@ -33,9 +33,10 @@ import {
 } from '@shared/canvasLayout'
 import { CanvasNode } from './CanvasNode'
 import { CanvasZoomContext } from './canvasZoom'
-import { ToolGroups } from './ToolGroups'
+import { GROUP_ICON, ToolGroups } from './ToolGroups'
 import { DYNAMIC_SIZE, MIN_CONTENT, TOOL_GROUPS, TOOL_META, TOOLS_BY_MODE, dynamicKind, type CanvasMode, type ToolKind } from '@shared/canvasTools'
 import { ContextMenu, type ContextMenuItem, type ContextMenuState } from '../../ui/ContextMenu'
+import { RadialMenu, type RadialMenuState } from './RadialMenu'
 import { LayoutsMenu } from './LayoutsMenu'
 import { allEntries, restoreEntries } from './canvasEntries'
 import { putCanvasImage } from './canvasImages'
@@ -149,6 +150,7 @@ export const Canvas = forwardRef<CanvasHandle, CanvasProps>(function Canvas({ mo
   const [panning, setPanning] = useState(false)
   const [pendingReveal, setPendingReveal] = useState<string | null>(null)
   const [menu, setMenu] = useState<ContextMenuState | null>(null)
+  const [radial, setRadial] = useState<RadialMenuState | null>(null)
   const mood = useCanvasMood()
 
   // Picks up a viewport set from outside (a preset, Fit all) — otherwise the local one leads.
@@ -217,10 +219,57 @@ export const Canvas = forwardRef<CanvasHandle, CanvasProps>(function Canvas({ mo
   const pan = useRef<{ sx: number; sy: number; start: Viewport; pointerId: number } | null>(null)
   // Whether the last right-button press dragged (a pan) — the right-click that follows then opens no menu.
   const rightDragged = useRef(false)
+  // Holding the right button still on empty canvas opens the radial menu; a quick right-click still opens the plain one.
+  const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const heldAt = useRef(0)
+  // Where a right-click asked for the plain menu while the button was still down (macOS asks on press): opened on release.
+  const menuWanted = useRef<{ x: number; y: number } | null>(null)
+  const HOLD_MS = 320
+  const stopHold = (): void => {
+    if (holdTimer.current) clearTimeout(holdTimer.current)
+    holdTimer.current = null
+  }
+  useEffect(() => stopHold, [])
+  // Letting go of the held button (on Windows) fires a right-click wherever the pointer is, even after the ring picked
+  // something and closed: that one is the ring's, so nothing under it (the canvas, a box) opens its own menu.
+  function swallowNextContextMenu(): void {
+    const swallow = (e: Event): void => {
+      e.preventDefault()
+      e.stopPropagation()
+      done()
+    }
+    const done = (): void => {
+      window.removeEventListener('contextmenu', swallow, true)
+      window.removeEventListener('pointerdown', done, true)
+    }
+    window.addEventListener('contextmenu', swallow, true)
+    // The next press is a fresh one: its right-click is its own.
+    window.addEventListener('pointerdown', done, true)
+  }
+
+  // Fingers on the canvas: one pans (and held still, opens the radial menu); a second one turns it into a pinch.
+  const touches = useRef(new Map<number, { x: number; y: number }>())
+  const pinch = useRef<{ d0: number; m0: { x: number; y: number }; start: Viewport } | null>(null)
+
+  function pinchFrame(): { d: number; m: { x: number; y: number } } {
+    const [a, b] = [...touches.current.values()].map((t) => localPoint(t.x, t.y))
+    return { d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), m: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } }
+  }
 
   function onPointerDown(e: React.PointerEvent<HTMLDivElement>): void {
     const target = e.target as Element
     const onBackground = !target.closest('[data-canvas-node]')
+    // A second finger while the first is on the canvas (wherever it lands): pinch to zoom, both fingers to pan.
+    if (e.pointerType === 'touch' && touches.current.size === 1 && !pinch.current) {
+      touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+      stopHold()
+      pan.current = null
+      e.currentTarget.setPointerCapture(e.pointerId)
+      const { d, m } = pinchFrame()
+      pinch.current = { d0: d, m0: m, start: vpRef.current }
+      setPanning(true)
+      return
+    }
     // Left-drag (for trackpads) only from the bare sheet — not the bars and buttons floating over it.
     const onBareSheet = target === e.currentTarget || target.matches('.gb-canvas-world, .gb-canvas-zoom, .gb-canvas-pinned, .gb-canvas-mood, .gb-canvas-empty, .gb-canvas-empty *')
     // Right-drag only from empty space, so right-click menus inside the tools still work.
@@ -229,32 +278,130 @@ export const Canvas = forwardRef<CanvasHandle, CanvasProps>(function Canvas({ mo
     if (e.button !== 0) e.preventDefault()
     e.currentTarget.setPointerCapture(e.pointerId)
     pan.current = { sx: e.clientX, sy: e.clientY, start: vpRef.current, pointerId: e.pointerId }
-    if (e.button === 2) rightDragged.current = false
+    if (e.pointerType === 'touch') touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    // Held still: the right button, or a finger (a tablet's long press), opens the radial menu.
+    if (e.button === 2 || e.pointerType === 'touch') {
+      rightDragged.current = false
+      menuWanted.current = null
+      stopHold()
+      const el = e.currentTarget
+      const { clientX, clientY, pointerId } = e
+      holdTimer.current = setTimeout(() => {
+        holdTimer.current = null
+        if (rightDragged.current || pan.current?.pointerId !== pointerId) return
+        const items = radialItemsAt(clientX, clientY)
+        if (!items) return
+        // The press stops being a pan and hands the pointer to the ring, so letting go over an item picks it.
+        pan.current = null
+        setPanning(false)
+        if (el.hasPointerCapture(pointerId)) el.releasePointerCapture(pointerId)
+        heldAt.current = Date.now()
+        menuWanted.current = null
+        setMenu(null)
+        swallowNextContextMenu()
+        setRadial({ x: clientX, y: clientY, items })
+        // A long press on a touch screen is a little longer than a held mouse button.
+      }, e.pointerType === 'touch' ? 450 : HOLD_MS)
+    }
     setPanning(true)
   }
 
   function onPointerMove(e: React.PointerEvent<HTMLDivElement>): void {
+    if (touches.current.has(e.pointerId)) touches.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
+    const pz = pinch.current
+    if (pz && touches.current.size >= 2 && touches.current.has(e.pointerId)) {
+      const { d, m } = pinchFrame()
+      const zoomed = zoomAt(pz.start, pz.start.zoom * (d / pz.d0), pz.m0.x, pz.m0.y)
+      setVp({ ...zoomed, x: zoomed.x + m.x - pz.m0.x, y: zoomed.y + m.y - pz.m0.y })
+      return
+    }
     const p = pan.current
     if (!p || p.pointerId !== e.pointerId) return
     const scale = getStoredFontScale()
-    if (Math.hypot(e.clientX - p.sx, e.clientY - p.sy) >= 4) rightDragged.current = true
+    // A finger wobbles more than a mouse before it counts as a drag.
+    if (Math.hypot(e.clientX - p.sx, e.clientY - p.sy) >= (e.pointerType === 'touch' ? 10 : 4)) {
+      rightDragged.current = true
+      stopHold()
+    }
     setVp({ ...p.start, x: p.start.x + (e.clientX - p.sx) / scale, y: p.start.y + (e.clientY - p.sy) / scale })
   }
 
   function onPointerUp(e: React.PointerEvent<HTMLDivElement>): void {
+    touches.current.delete(e.pointerId)
+    if (pinch.current) {
+      // Lifting either finger ends the pinch; the other one doesn't start panning from where it is.
+      if (touches.current.size < 2) {
+        pinch.current = null
+        pan.current = null
+        setPanning(false)
+      }
+      return
+    }
     if (pan.current?.pointerId !== e.pointerId) return
     pan.current = null
     setPanning(false)
+    stopHold()
+    const wanted = menuWanted.current
+    menuWanted.current = null
+    if (wanted && !rightDragged.current) openPlainMenu(wanted.x, wanted.y)
   }
 
   // A right-click on empty canvas that didn't drag opens the menu for that spot. Tools inside boxes keep their own.
   function onContextMenu(e: React.MouseEvent<HTMLDivElement>): void {
     if ((e.target as Element).closest('[data-canvas-node]')) return
     e.preventDefault()
-    if (rightDragged.current || !contextMenu) return
-    const local = localPoint(e.clientX, e.clientY)
+    // The radial menu took this press; and a click that arrives while the button is still down waits for its release.
+    if (rightDragged.current || !contextMenu || radial || Date.now() - heldAt.current < 600) return
+    if (holdTimer.current) {
+      menuWanted.current = { x: e.clientX, y: e.clientY }
+      return
+    }
+    openPlainMenu(e.clientX, e.clientY)
+  }
+
+  function openPlainMenu(clientX: number, clientY: number): void {
+    const items = menuItemsAt(clientX, clientY)
+    if (items) setMenu({ x: clientX, y: clientY, items })
+  }
+
+  /** The canvas point under a spot on screen. */
+  function canvasPointAt(clientX: number, clientY: number): CanvasPoint {
+    const local = localPoint(clientX, clientY)
     const v = vpRef.current
-    const at = { x: (local.x - v.x) / v.zoom, y: (local.y - v.y) / v.zoom }
+    return { x: (local.x - v.x) / v.zoom, y: (local.y - v.y) / v.zoom }
+  }
+
+  /**
+   * The radial menu's few big choices: Add ▸, then the bottom bar's groups (each fanning out its tools: a closed one
+   * opens at the spot, an open one is brought into view), then the workspace's own (sheets, collections).
+   */
+  function radialItemsAt(clientX: number, clientY: number): ContextMenuItem[] | null {
+    const [add, ...rest] = menuItemsAt(clientX, clientY, false) ?? []
+    if (!add) return null
+    const at = canvasPointAt(clientX, clientY)
+    const groupItems = groups.map(
+      (g): ContextMenuItem => ({
+        label: g.label,
+        icon: toolIcons[GROUP_ICON[g.id]],
+        kind: GROUP_ICON[g.id],
+        submenu: g.tools.map((kind) => {
+          const open = isToolOpen(kind)
+          return {
+            label: TOOL_META[kind].title,
+            icon: toolIcons[kind],
+            kind,
+            onSelect: () => (open ? reveal(kind) : openTool(kind, at))
+          }
+        })
+      })
+    )
+    return [add, ...groupItems, ...rest.map((item) => ({ ...item, separatorBefore: false }))]
+  }
+
+  /** What the canvas offers at a spot on screen: Add ▸ (the workspace's new things, then every canvas's), then its own, then (unless `withTools` is off) the closed tools to open there. */
+  function menuItemsAt(clientX: number, clientY: number, withTools = true): ContextMenuItem[] | null {
+    if (!contextMenu) return null
+    const at = canvasPointAt(clientX, clientY)
     const sticky: ContextMenuItem = {
       label: 'Sticky note',
       icon: <StickyIcon />,
@@ -283,7 +430,12 @@ export const Canvas = forwardRef<CanvasHandle, CanvasProps>(function Canvas({ mo
     const { add, open = [] } = contextMenu(at)
     // Everything new goes under one Add ▸; the workspace's own new things first, then the ones every canvas has.
     const addMenu: ContextMenuItem = { label: 'Add', icon: <PlusIcon />, submenu: [...add, sticky, image, ...(shared ? [] : [browser]), ...(nav && !shared ? [collection] : [])] }
-    setMenu({ x: e.clientX, y: e.clientY, items: [addMenu, ...open.map((item, i) => (i === 0 ? { ...item, separatorBefore: true } : item))] })
+    // The built-in tools aren't new things, so they're not under Add: one Open a tool here ▸ for any that's closed.
+    const closedTools = withTools ? tools.filter((kind) => !isToolOpen(kind)) : []
+    const toolMenu: ContextMenuItem[] = closedTools.length
+      ? [{ label: 'Open a tool here', separatorBefore: true, submenu: closedTools.map((kind) => ({ label: TOOL_META[kind].title, icon: toolIcons[kind], onSelect: () => openTool(kind, at) })) }]
+      : []
+    return [addMenu, ...open.map((item, i) => (i === 0 ? { ...item, separatorBefore: true } : item)), ...toolMenu]
   }
 
   /** Picks an image file and puts it on the canvas at `at`, sized to its own proportions. */
@@ -423,10 +575,36 @@ export const Canvas = forwardRef<CanvasHandle, CanvasProps>(function Canvas({ mo
     setVp(fitViewport(rendered.filter((r) => !r.node!.pinned).map((r) => r.node!), size.w, size.h - 56))
   }
 
+  // The top-left bars (the campaign's name, a collection's or session's crumbs): where they end, in the canvas's own pixels.
+  const [barArea, setBarArea] = useState<{ right: number; bottom: number } | null>(null)
+  useLayoutEffect(() => {
+    const el = viewportRef.current
+    if (!el) return
+    const bars = Array.from(el.querySelectorAll<HTMLElement>(':scope > .gb-canvas-title, :scope > .gb-canvas-crumbs'))
+    function measure(): void {
+      const box = el!.getBoundingClientRect()
+      const scale = getStoredFontScale()
+      const rects = bars.map((b) => b.getBoundingClientRect()).filter((r) => r.width > 0)
+      const next = rects.length
+        ? { right: Math.round((Math.max(...rects.map((r) => r.right)) - box.left) / scale), bottom: Math.round((Math.max(...rects.map((r) => r.bottom)) - box.top) / scale) }
+        : null
+      setBarArea((prev) => (prev?.right === next?.right && prev?.bottom === next?.bottom ? prev : next))
+    }
+    measure()
+    const observer = new ResizeObserver(measure)
+    bars.forEach((b) => observer.observe(b))
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [title, nav?.path.length, crumbExtra])
+
   // A pinned box sits in screen space, and the canvas clips what's outside it: its title bar always stays inside, so
-  // it can't be dropped (or left, from an older layout or a bigger window) where it can never be grabbed again.
+  // it can't be dropped (or left, from an older layout or a bigger window) where it can never be grabbed again —
+  // and never under the top-left bars, which sit above it.
   function onScreen(r: Rect): Rect {
-    return { ...r, x: Math.min(Math.max(r.x, 64 - r.w), Math.max(0, size.w - 64)), y: Math.min(Math.max(r.y, 0), Math.max(0, size.h - 40)) }
+    const x = Math.min(Math.max(r.x, 64 - r.w), Math.max(0, size.w - 64))
+    let y = Math.min(Math.max(r.y, 0), Math.max(0, size.h - 40))
+    if (barArea && x < barArea.right && y < barArea.bottom) y = barArea.bottom + 6
+    return { ...r, x, y }
   }
 
   // A session's scene box being dragged right now: its numbers and arrows follow it (and re-number) as it moves.
@@ -737,6 +915,8 @@ export const Canvas = forwardRef<CanvasHandle, CanvasProps>(function Canvas({ mo
       </div>
       </div>
       <ContextMenu state={menu} onClose={() => setMenu(null)} />
+      {/* Keyed by the open, so a new hold during the last one's shrink gets its own ring (and the old one only closes itself). */}
+      {radial && <RadialMenu key={`${radial.x},${radial.y},${radial.items.length}`} menu={radial} onClose={() => setRadial((r) => (r === radial ? null : r))} />}
     </div>
   )
 })

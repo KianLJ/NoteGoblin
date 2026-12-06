@@ -2,6 +2,7 @@ import { join } from 'path'
 import type { Database as DatabaseType } from 'better-sqlite3'
 import { openDatabase, tableIsMissingColumn } from './openDatabase'
 import { HOST_SCHEMA } from '../../../db/hostSchema'
+import { CAMPAIGN_EXTRA_TABLES } from '../services/campaignService'
 
 let db: DatabaseType | null = null
 
@@ -181,6 +182,23 @@ export function getHostDb(userDataDir: string): DatabaseType {
       rebuildCampaignFkTable(database, 'initiative_entries')
       rebuildCampaignFkTable(database, 'messages')
     })
+    db.exec(contentChangeTriggers())
   }
   return db
+}
+
+/**
+ * A change to any of a campaign's synced tables besides notes and folders (a battle map, the quest log, a world
+ * map...) marks the campaign changed, so it's pushed to your account for your other devices
+ * (src/main/campaignContentSync.ts) without every one of their handlers having to say so.
+ */
+function contentChangeTriggers(): string {
+  const touch = (row: 'NEW' | 'OLD'): string =>
+    `UPDATE campaigns SET content_version = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ${row}.campaign_id;`
+  return CAMPAIGN_EXTRA_TABLES.map(
+    (table) => `
+    CREATE TRIGGER IF NOT EXISTS sync_${table}_insert AFTER INSERT ON ${table} BEGIN ${touch('NEW')} END;
+    CREATE TRIGGER IF NOT EXISTS sync_${table}_update AFTER UPDATE ON ${table} BEGIN ${touch('NEW')} END;
+    CREATE TRIGGER IF NOT EXISTS sync_${table}_delete AFTER DELETE ON ${table} BEGIN ${touch('OLD')} END;`
+  ).join('')
 }

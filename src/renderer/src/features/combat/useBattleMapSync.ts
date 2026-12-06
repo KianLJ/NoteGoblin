@@ -44,15 +44,21 @@ export function useBattleMapSync(campaignId: string | null, hostedSessionId: str
       return
     }
     let cancelled = false
-    void window.goblin.battleMap.get(campaignId).then((result) => {
-      if (cancelled) return
-      skipSave.current = true
-      loadLibrary(result.ok ? result.data : emptyBattleLibrary())
-      restoreFight(campaignId)
-      loaded.current = campaignId
-    })
+    const read = (first: boolean): void => {
+      void window.goblin.battleMap.get(campaignId).then((result) => {
+        if (cancelled) return
+        skipSave.current = true
+        loadLibrary(result.ok ? result.data : emptyBattleLibrary())
+        if (first) restoreFight(campaignId)
+        loaded.current = campaignId
+      })
+    }
+    read(true)
+    // A newer copy from your other device (campaignContentSync.ts) replaces the battles here.
+    const stop = window.goblin.campaigns.onSynced((id) => id === campaignId && read(false))
     return () => {
       cancelled = true
+      stop()
     }
   }, [campaignId])
 

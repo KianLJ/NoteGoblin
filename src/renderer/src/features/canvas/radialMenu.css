@@ -1,0 +1,222 @@
+/* The canvas's hold-right-click menu (RadialMenu.tsx): a ring of slices round the pointer, picked by direction. */
+.gb-radial {
+  position: fixed;
+  z-index: 70;
+  width: 0;
+  height: 0;
+  user-select: none;
+}
+
+/* Each ring is one SVG centred on the pointer; its slices are drawn, the pointer's direction picks (no hit-testing). */
+.gb-radial-ring {
+  position: absolute;
+  left: 0;
+  top: 0;
+  translate: -50% -50%;
+  overflow: visible;
+  pointer-events: none;
+  filter: drop-shadow(0 6px 16px rgb(0 0 0 / 0.22));
+  animation: gb-radial-ring 220ms cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+}
+
+.gb-radial-ring--outer {
+  animation-duration: 180ms;
+}
+
+@keyframes gb-radial-ring {
+  from {
+    scale: 0.2;
+    opacity: 0;
+  }
+}
+
+.gb-radial-slice {
+  fill: color-mix(in srgb, var(--bg-surface) 94%, transparent);
+  stroke: var(--border-subtle);
+  stroke-width: 1;
+  transition:
+    fill 120ms ease,
+    stroke 120ms ease;
+}
+
+/* Coloured like the bottom bar's tools (canvas.css's [data-kind] colours). */
+.gb-radial-slice[data-kind] {
+  fill: color-mix(in srgb, var(--kind) 12%, var(--bg-surface));
+  stroke: color-mix(in srgb, var(--kind) 35%, var(--border-subtle));
+}
+
+/* The item whose submenu is showing on the outer ring. */
+.gb-radial-slice--open {
+  fill: color-mix(in srgb, var(--accent) 12%, var(--bg-surface));
+  stroke: color-mix(in srgb, var(--accent) 50%, var(--border-subtle));
+}
+
+.gb-radial-slice--hover {
+  fill: var(--accent-subtle);
+  stroke: var(--accent);
+}
+
+.gb-radial-slice[data-kind].gb-radial-slice--hover {
+  fill: color-mix(in srgb, var(--kind) 32%, var(--bg-surface));
+  stroke: var(--kind);
+}
+
+.gb-radial-slice--danger.gb-radial-slice--hover {
+  fill: color-mix(in srgb, var(--danger) 18%, var(--bg-surface));
+  stroke: var(--danger);
+}
+
+.gb-radial-hub {
+  position: absolute;
+  left: 0;
+  top: 0;
+  translate: -50% -50%;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  border: 1px solid var(--border-subtle);
+  background: color-mix(in srgb, var(--bg-surface) 94%, transparent);
+  font-family: var(--font-display);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+  overflow-wrap: anywhere;
+  color: var(--text-primary);
+  pointer-events: none;
+  animation: gb-radial-ring 220ms cubic-bezier(0.2, 0.9, 0.3, 1.15) both;
+}
+
+/* A slice's icon and label, in its middle. The pointer goes straight through to the slice's direction. */
+.gb-radial-item {
+  position: absolute;
+  left: 0;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  width: var(--w, 72px);
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--text-secondary, var(--text-primary));
+  pointer-events: none;
+  translate: calc(var(--x) - 50%) calc(var(--y) - 50%);
+  animation: gb-radial-out 260ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
+  animation-delay: calc(var(--i) * 14ms);
+  transition:
+    scale 120ms ease,
+    color 120ms ease;
+}
+
+@keyframes gb-radial-out {
+  from {
+    translate: calc(var(--fx, 0px) - 50%) calc(var(--fy, 0px) - 50%);
+    scale: 0.3;
+    opacity: 0;
+  }
+}
+
+.gb-radial-item[data-kind] {
+  color: color-mix(in srgb, var(--kind) 65%, var(--text-primary));
+}
+
+.gb-radial-item--hover {
+  scale: 1.08;
+  color: var(--accent-hover);
+}
+
+.gb-radial-item[data-kind].gb-radial-item--hover {
+  color: color-mix(in srgb, var(--kind) 40%, var(--text-primary));
+}
+
+.gb-radial-item--danger.gb-radial-item--hover {
+  color: var(--danger);
+}
+
+.gb-radial-item:focus-visible {
+  outline: none;
+}
+
+.gb-radial-icon {
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+}
+
+.gb-radial-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.gb-radial-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.gb-radial-label {
+  /* Sized by RadialMenu's fitLabels (same font size): a long label wraps onto a second line rather than being cut. */
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  max-width: 100%;
+  font-size: 11px;
+  line-height: 1.25;
+  text-align: center;
+  color: var(--text-primary);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gb-radial-ring,
+  .gb-radial-hub,
+  .gb-radial-item {
+    animation: none;
+  }
+}
+
+/* Closing: everything shrinks back into the middle (RadialMenu's CLOSE_MS), and nothing can be picked meanwhile. */
+.gb-radial--closing {
+  pointer-events: none;
+}
+
+.gb-radial--closing .gb-radial-item {
+  animation: gb-radial-in 170ms cubic-bezier(0.5, 0, 0.75, 0) forwards;
+  animation-delay: 0ms;
+}
+
+.gb-radial--closing .gb-radial-ring,
+.gb-radial--closing .gb-radial-hub {
+  animation: gb-radial-ring-in 170ms cubic-bezier(0.5, 0, 0.75, 0) forwards;
+}
+
+@keyframes gb-radial-in {
+  to {
+    translate: -50% -50%;
+    scale: 0.3;
+    opacity: 0;
+  }
+}
+
+@keyframes gb-radial-ring-in {
+  to {
+    scale: 0.2;
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gb-radial--closing .gb-radial-item,
+  .gb-radial--closing .gb-radial-ring,
+  .gb-radial--closing .gb-radial-hub {
+    animation: none;
+    opacity: 0;
+  }
+}

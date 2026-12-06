@@ -469,6 +469,53 @@ export function exportCampaignSnapshot(db: DatabaseType, campaignId: string, use
 }
 
 /**
+ * The rest of a campaign besides its notes and folders, synced alongside them (src/main/campaignContentSync.ts):
+ * every per-campaign table, as raw rows. A change to any of them marks the campaign changed (hostDb.ts's triggers).
+ */
+export const CAMPAIGN_EXTRA_TABLES = [
+  'campaign_battlemaps',
+  'campaign_quests',
+  'campaign_stash',
+  'campaign_boards',
+  'campaign_reputation',
+  'campaign_maps',
+  'campaign_map_images',
+  'campaign_vehicles',
+  'campaign_calendars',
+  'campaign_packs',
+  'session_decks'
+] as const
+
+export type CampaignExtras = Partial<Record<(typeof CAMPAIGN_EXTRA_TABLES)[number], Array<Record<string, unknown>>>>
+
+export function exportCampaignExtras(db: DatabaseType, campaignId: string): CampaignExtras {
+  const extras: CampaignExtras = {}
+  for (const table of CAMPAIGN_EXTRA_TABLES) {
+    extras[table] = db.prepare(`SELECT * FROM ${table} WHERE campaign_id = ?`).all(campaignId) as Array<Record<string, unknown>>
+  }
+  return extras
+}
+
+/** Replaces each table the pulled extras carry; a table they don't mention (an older app's push) is left alone. */
+function importCampaignExtras(db: DatabaseType, campaignId: string, extras: unknown): void {
+  if (!extras || typeof extras !== 'object') return
+  for (const table of CAMPAIGN_EXTRA_TABLES) {
+    const rows = (extras as Record<string, unknown>)[table]
+    if (!Array.isArray(rows)) continue
+    // Only this table's real columns: the rows come back from the relay, so nothing else goes into the SQL.
+    const columns = new Set((db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).map((c) => c.name))
+    db.prepare(`DELETE FROM ${table} WHERE campaign_id = ?`).run(campaignId)
+    for (const row of rows) {
+      if (!row || typeof row !== 'object') continue
+      const entries = Object.entries({ ...(row as Record<string, unknown>), campaign_id: campaignId }).filter(([k]) => columns.has(k))
+      db.prepare(`INSERT OR REPLACE INTO ${table} (${entries.map(([k]) => k).join(', ')}) VALUES (${entries.map(() => '?').join(', ')})`).run(
+        ...entries.map(([, v]) => v)
+      )
+    }
+  }
+}
+
+/**
  * Reconciles local notes/folders for a campaign to exactly match a pulled
  * snapshot: upserts everything present remotely (preserving ids and
  * timestamps from the snapshot, not stamping "now"), then deletes any local
@@ -482,7 +529,7 @@ export function importCampaignSnapshot(
   db: DatabaseType,
   campaignId: string,
   userId: string,
-  snapshot: { notes: NoteRow[]; folders: FolderRow[]; contentVersion: string }
+  snapshot: { notes: NoteRow[]; folders: FolderRow[]; contentVersion: string; extras?: unknown }
 ): ServiceResult<void> {
   const campaignRepo = makeCampaignRepo(db)
   const campaign = campaignRepo.findById(campaignId)
@@ -528,6 +575,8 @@ export function importCampaignSnapshot(
     if (!remoteNoteIds.has(existing.id)) noteRepo.remove(existing.id)
   }
 
+  // Before the version below, which the extras' change triggers would otherwise move past the pulled one.
+  db.transaction(() => importCampaignExtras(db, campaign.id, snapshot.extras))()
   campaignRepo.touchContentVersion(campaign.id, snapshot.contentVersion)
   return { ok: true, data: undefined }
 }

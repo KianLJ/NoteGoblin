@@ -84,7 +84,7 @@ interface AppShellProps {
 }
 
 export function AppShell({ displayName }: AppShellProps): JSX.Element {
-  // The web app is for players: running a campaign needs the desktop app (its campaigns live on your computer).
+  // The web app opens on Player mode: most people there are joining a friend's table.
   const [mode, setMode] = useState<Mode>(isWebApp() ? 'player' : 'dm')
   // The Homebrew Workshop covers the workspace without unmounting it, so a hosted or joined session carries on underneath.
   const [workshopOpen, setWorkshopOpen] = useState(false)
@@ -176,15 +176,13 @@ export function AppShell({ displayName }: AppShellProps): JSX.Element {
   // hosted or joined game — DM is locked while you've joined someone else's
   // session, Player is locked while you're hosting your own.
   // Dev builds leave both modes open, so you can host and also join your own session as a player to test it.
-  const lockedMode: Mode | undefined = isWebApp() ? 'dm' : import.meta.env.DEV ? undefined : hostedSessionId ? 'player' : joinedSession ? 'dm' : undefined
+  const lockedMode: Mode | undefined = import.meta.env.DEV ? undefined : hostedSessionId ? 'player' : joinedSession ? 'dm' : undefined
   // Combat is the DM's map in DM mode, or the DM's map as shared with you while you're in their session
   // (out of one, the tab's still there, saying how to get to the fight).
   const combatShown = combatOpen
   // The DM's battle map is loaded, saved and shared behind the scenes, whether or not the Combat tab is open.
   useBattleMapSync(mode === 'dm' ? (activeCampaign?.id ?? null) : null, mode === 'dm' ? hostedSessionId : null)
-  const lockedReason = isWebApp()
-    ? 'Running a campaign needs the NoteGoblin desktop app.'
-    : hostedSessionId
+  const lockedReason = hostedSessionId
     ? 'Stop hosting to switch to Player mode.'
     : joinedSession
       ? 'Leave the session to switch to DM mode.'
@@ -247,7 +245,7 @@ export function AppShell({ displayName }: AppShellProps): JSX.Element {
   useEffect(() => {
     if (activeCampaign || mode !== 'dm' || dmAutoOpenedRef.current) return
     dmAutoOpenedRef.current = true
-    window.goblin.campaigns.list().then((result) => {
+    void Promise.all([window.goblin.campaigns.list(), window.goblin.campaigns.getActive()]).then(([result, last]) => {
       if (!result.ok) return
       // Only campaigns you actually DM, not ones you've merely joined as a
       // player (myRole would be 'player' there, still non-null) — otherwise
@@ -255,7 +253,9 @@ export function AppShell({ displayName }: AppShellProps): JSX.Element {
       // gets auto-opened straight into *their* campaign in DM mode, showing
       // the DM's info under the wrong identity.
       const mine = result.data.filter((c) => c.myRole === 'dm')
-      if (mine.length > 0) setActiveCampaign(mine[0])
+      // The one you had open last time (kept by the setActive below), else the first.
+      const previous = last.ok && last.data ? mine.find((c) => c.id === last.data!.id) : undefined
+      if (mine.length > 0) setActiveCampaign(previous ?? mine[0])
     })
   }, [mode, activeCampaign])
 

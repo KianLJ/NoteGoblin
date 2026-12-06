@@ -8,8 +8,8 @@ const version = (JSON.parse(readFileSync(here('../package.json'), 'utf8')) as { 
 
 /**
  * The web app (web/main.tsx): the desktop renderer, built into the relay's static assets (relay/web-dist/app/)
- * and served at /app/ by the same worker, so its relay calls are same-origin. `electron` and `ws` are swapped for
- * browser stand-ins, and the relay's address is the page's own.
+ * and served at /app/ by the same worker, so its relay calls are same-origin. `electron`, `ws` and the Node
+ * modules the desktop's main process uses are swapped for browser stand-ins (web/shims), and the relay's address is the page's own.
  */
 export default defineConfig({
   root: here('.'),
@@ -23,7 +23,13 @@ export default defineConfig({
       { find: /^(\.\/|@server\/relay\/)relayConfig$/, replacement: here('./relayConfig.ts') },
       { find: '@server', replacement: here('../src/server') },
       { find: /^electron$/, replacement: here('./electron.ts') },
-      { find: /^ws$/, replacement: here('./ws.ts') }
+      { find: /^ws$/, replacement: here('./ws.ts') },
+      // The desktop's main-process campaign and hosting code runs here too (web/main.tsx), on browser stand-ins.
+      { find: /^better-sqlite3$/, replacement: here('./shims/betterSqlite.ts') },
+      { find: /^(node:)?fs(\/promises)?$/, replacement: here('./shims/fs.ts') },
+      { find: /^(node:)?(path|crypto|url)$/, replacement: here('./shims/node.ts') },
+      { find: /^argon2$/, replacement: here('./shims/node.ts') },
+      { find: /^\.\/(audioSync|packCloudSync)$/, replacement: here('./shims/desktopOnly.ts') }
     ]
   },
   // `npm run web:dev` talks to the real relay (or NOTEGOBLIN_RELAY_URL) through this proxy, websockets included.

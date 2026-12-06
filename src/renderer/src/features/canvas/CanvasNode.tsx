@@ -254,6 +254,7 @@ export function CanvasNode({
           <div
             key={i}
             className="gb-canvas-node-handle"
+            data-edge={Object.keys(handle.edge).join('-')}
             style={{ ...handle.style, cursor: handle.cursor }}
             onPointerDown={(e) => begin(e, handle.edge)}
             {...dragHandlers}

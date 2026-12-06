@@ -573,32 +573,34 @@ export function CampaignWorkspace({
     const add: ContextMenuItem[] = []
     if (campaign) {
       add.push(
-        { label: 'Party note', icon: <FileIcon />, onSelect: () => void newNoteAt('shared', at) },
+        { label: 'Party note', icon: <FileIcon />, kind: 'note', onSelect: () => void newNoteAt('shared', at) },
         // A DM-only note in a shared collection would be a box nobody else could see.
-        ...(shared.active ? [] : [{ label: 'DM-only note', icon: <FileIcon />, onSelect: () => void newNoteAt('dm', at) }])
+        ...(shared.active ? [] : [{ label: 'DM-only note', icon: <FileIcon />, kind: 'note', onSelect: () => void newNoteAt('dm', at) }])
       )
     }
-    if (deckHere) add.unshift({ label: 'Scene', icon: <SessionIcon />, onSelect: () => void addSceneAt(deckHere, at) })
-    add.push({ label: 'Monster statblock…', icon: <PawIcon />, onSelect: () => setMonsterPickAt(at) })
-    if (campaign && !shared.active) add.push({ label: 'Session', icon: <SessionIcon />, onSelect: () => void newSession(at) })
+    if (deckHere) add.unshift({ label: 'Scene', icon: <SessionIcon />, kind: 'sessions', onSelect: () => void addSceneAt(deckHere, at) })
+    add.push({ label: 'Monster statblock…', icon: <PawIcon />, kind: 'monster', onSelect: () => setMonsterPickAt(at) })
+    if (campaign && !shared.active) add.push({ label: 'Session', icon: <SessionIcon />, kind: 'sessions', onSelect: () => void newSession(at) })
     const newBoard = shared.add(at)
     if (newBoard) add.push(newBoard)
-    const open: ContextMenuItem[] = knownSheets.map(
-      (known): ContextMenuItem => ({
-        label: `Open ${known.sheet.name || 'Unnamed Character'}’s sheet${known.live ? '' : ' (away)'}`,
-        icon: <UserIcon />,
-        onSelect: () => canvasRef.current?.openAt(`playerSheet:${known.userId}`, DYNAMIC_SIZE.playerSheet, at)
-      })
-    )
-    // The built-in tools aren't new things, so they're not under Add: one Tools ▸ to open any that's closed, here.
-    const closedTools = TOOLS_BY_MODE.dm.filter((kind) => tools[kind] !== undefined && !findNode(layout, kind))
-    if (closedTools.length > 0) {
-      open.push({
-        label: 'Open a tool here',
-        separatorBefore: true,
-        submenu: closedTools.map((kind) => ({ label: TOOL_META[kind].title, icon: TOOL_ICONS[kind], onSelect: () => canvasRef.current?.openTool(kind, at) }))
-      })
-    }
+    // Every player's sheet under one Player sheets ▸, however big the party.
+    const open: ContextMenuItem[] = knownSheets.length
+      ? [
+          {
+            label: 'Player sheets',
+            icon: <UserIcon />,
+            kind: 'players',
+            submenu: knownSheets.map(
+              (known): ContextMenuItem => ({
+                label: `${known.sheet.name || 'Unnamed Character'}${known.live ? '' : ' (away)'}`,
+                icon: <UserIcon />,
+                kind: 'players',
+                onSelect: () => canvasRef.current?.openAt(`playerSheet:${known.userId}`, DYNAMIC_SIZE.playerSheet, at)
+              })
+            )
+          }
+        ]
+      : []
     const closedBoards = shared.open(at)
     if (closedBoards) open.push(closedBoards)
     return { add, open }

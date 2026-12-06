@@ -7,6 +7,18 @@ export interface ChangelogEntry {
 /** Newest first. Add a new entry here whenever package.json's version is bumped — VersionBadge/Changelog render straight from this list, so a future release just means a new entry at the top. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.23.0',
+    title: 'Run your table from anywhere',
+    highlights: [
+      'DMs can run and host campaigns in the web app, and your campaigns follow your account between the web and the desktop',
+      'Battle maps, quests, world maps, the stash and the rest of a campaign now sync between your devices, not just its notes',
+      'Saved layouts follow your account, and the app reopens the campaign and character you had open last',
+      'Hold right-click on the canvas for a radial menu of tools, grouped and coloured like the toolbar; a quick right-click still opens the usual menu',
+      'Tablets: pinch to zoom, long-press for the radial menu, bigger handles and buttons, and a toolbar that fits upright screens',
+      'Pinned tools no longer hide behind the session bar, and player sheets sit in one menu entry'
+    ]
+  },
+  {
     version: '0.22.0',
     title: 'The goblin reads your notes',
     highlights: [

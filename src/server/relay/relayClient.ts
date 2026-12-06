@@ -72,6 +72,8 @@ export interface CampaignSnapshotSummary {
   campaignId: string
   name: string
   updatedAt: string
+  /** Whether the synced copy carries the rest of the campaign (battle maps, quests...), not just notes and folders. */
+  hasExtras?: boolean
 }
 
 export interface CampaignSnapshot {
@@ -80,6 +82,8 @@ export interface CampaignSnapshot {
   campaignJson: unknown
   notes: unknown[]
   folders: unknown[]
+  /** See campaignService.ts's exportCampaignExtras. */
+  extras?: unknown
 }
 
 /** Which campaigns this account has a synced copy of on the relay — lets a device discover a campaign it has no local copy of at all yet. */

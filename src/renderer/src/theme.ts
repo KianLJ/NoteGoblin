@@ -1,8 +1,9 @@
 import { hexToHsl, hslMatchingBrightness } from './color'
+import { layoutsStorageKey } from '@shared/canvasLayout'
 
 /** Debounced push of the current theme/font choices up to the relay account, so they follow the user to another device. Every local mutator below calls this; fire-and-forget and silently a no-op without a relay connection (see identity:push-prefs), so this never needs its own error handling here. */
 let pushPrefsTimer: ReturnType<typeof setTimeout> | undefined
-function schedulePrefsPush(): void {
+export function schedulePrefsPush(): void {
   if (pushPrefsTimer) clearTimeout(pushPrefsTimer)
   pushPrefsTimer = setTimeout(() => {
     void window.goblin.identity.pushPrefs(collectThemePrefs())
@@ -389,6 +390,28 @@ export interface ThemePrefs {
   groupColors: Partial<Record<ResolvedTheme, Record<string, string>>>
   fontId: string
   fontScale: number
+  /** Each canvas mode's saved layouts (the Layouts menu), as stored. Absent from older apps' prefs. */
+  layouts?: Partial<Record<LayoutMode, unknown[]>>
+}
+
+const LAYOUT_MODES = ['dm', 'player'] as const
+type LayoutMode = (typeof LAYOUT_MODES)[number]
+// A saved layout can carry pictures; past this they stay on this device, so they never crowd out the rest of your look.
+const MAX_SYNCED_LAYOUT_CHARS = 1_000_000
+
+function collectLayouts(): ThemePrefs['layouts'] {
+  const layouts: NonNullable<ThemePrefs['layouts']> = {}
+  for (const mode of LAYOUT_MODES) {
+    const raw = localStorage.getItem(layoutsStorageKey(mode))
+    if (!raw) continue
+    try {
+      const list = JSON.parse(raw) as unknown
+      if (Array.isArray(list)) layouts[mode] = list
+    } catch {
+      /* not a list: nothing to sync */
+    }
+  }
+  return JSON.stringify(layouts).length <= MAX_SYNCED_LAYOUT_CHARS ? layouts : undefined
 }
 
 export function collectThemePrefs(): ThemePrefs {
@@ -405,7 +428,7 @@ export function collectThemePrefs(): ThemePrefs {
     }
     if (Object.keys(g).length > 0) groupColors[theme] = g
   }
-  return { mode: getStoredMode(), overrides, groupColors, fontId: getStoredFontId(), fontScale: getStoredFontScale() }
+  return { mode: getStoredMode(), overrides, groupColors, fontId: getStoredFontId(), fontScale: getStoredFontScale(), layouts: collectLayouts() }
 }
 
 /**
@@ -423,6 +446,7 @@ export function hasCustomThemePrefs(): boolean {
   if (localStorage.getItem(MODE_KEY) !== null) return true
   if (localStorage.getItem(FONT_KEY) !== null) return true
   if (localStorage.getItem(FONT_SCALE_KEY) !== null) return true
+  if (LAYOUT_MODES.some((mode) => localStorage.getItem(layoutsStorageKey(mode)) !== null)) return true
   for (const theme of ['light', 'dark'] as ResolvedTheme[]) {
     if (localStorage.getItem(overridesKey(theme)) !== null) return true
     for (const group of TINTABLE_GROUPS) {
@@ -443,6 +467,10 @@ export function applyThemePrefs(prefs: ThemePrefs): void {
   }
   localStorage.setItem(FONT_KEY, prefs.fontId)
   localStorage.setItem(FONT_SCALE_KEY, String(prefs.fontScale))
+  for (const mode of LAYOUT_MODES) {
+    const list = prefs.layouts?.[mode]
+    if (Array.isArray(list)) localStorage.setItem(layoutsStorageKey(mode), JSON.stringify(list))
+  }
 
   applyTheme(prefs.mode)
   applyFont(prefs.fontId)

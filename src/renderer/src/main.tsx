@@ -6,6 +6,7 @@ import { applyFont, applyFontScale, getStoredFontId, getStoredFontScale, initThe
 import './styles/global.css'
 import './styles/primitives.css'
 import './features/canvas/canvas.css'
+import './styles/touch.css'
 
 initTheme()
 applyFont(getStoredFontId())

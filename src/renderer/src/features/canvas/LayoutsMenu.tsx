@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { allNodeIds, parsePresets, type LayoutPreset } from '@shared/canvasLayout'
+import { allNodeIds, layoutsStorageKey, parsePresets, type LayoutPreset } from '@shared/canvasLayout'
 import { PRESETS, isKnownId, type CanvasMode } from '@shared/canvasTools'
+import { schedulePrefsPush } from '../../theme'
 
-function storageKey(mode: CanvasMode): string {
-  return `gb-canvas-presets:${mode}`
-}
+const storageKey = (mode: CanvasMode): string => layoutsStorageKey(mode)
 
 function loadCustom(mode: CanvasMode): LayoutPreset[] {
   try {
@@ -23,7 +22,7 @@ export function inSavedLayout(mode: CanvasMode, nodeId: string): boolean {
  * The dock's Layouts button and the menu that pops up above it: the built-in
  * layouts, the ones you've saved (each with a delete button), and a name box
  * to save the current arrangement as a new one. Saved layouts are this
- * mode's, on this computer.
+ * mode's, and follow your account to your other devices with your look (theme.ts).
  */
 export function LayoutsMenu({
   mode,
@@ -42,6 +41,8 @@ export function LayoutsMenu({
 
   useEffect(() => {
     if (!open) return
+    // Read again on opening: your other device's layouts may have arrived since (theme.ts's applyThemePrefs).
+    setCustom(loadCustom(mode))
     function onDown(e: MouseEvent): void {
       if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
     }
@@ -63,6 +64,7 @@ export function LayoutsMenu({
     } catch {
       /* best-effort persistence only */
     }
+    schedulePrefsPush()
   }
 
   function save(): void {

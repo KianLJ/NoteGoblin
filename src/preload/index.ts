@@ -93,6 +93,11 @@ const api: AppApi = {
       const listener = (): void => callback()
       ipcRenderer.on('ws:active-campaign-changed', listener)
       return () => ipcRenderer.removeListener('ws:active-campaign-changed', listener)
+    },
+    onSynced: (callback) => {
+      const listener = (_event: Electron.IpcRendererEvent, campaignId: string): void => callback(campaignId)
+      ipcRenderer.on('campaign:synced', listener)
+      return () => ipcRenderer.removeListener('campaign:synced', listener)
     }
   },
   notes: {

@@ -1,15 +1,19 @@
 // The web app's stand-in for the desktop's main process (src/main/registerIpc.ts): it answers the same channels
-// the preload calls, for a player. Your account is your relay account; friends, messages, the planner and
-// notifications go to the relay; a joined session goes over the relay to the DM's app exactly as on the desktop
-// (src/main/sessionClient.ts runs here unchanged); characters live in your relay account. Running a campaign,
-// hosting and local files need the desktop app (shortcut: they answer "needs the desktop app").
+// the preload calls. It sits on top of the desktop's own handlers (src/main/registerIpc.ts, registered first by
+// web/main.tsx), which run your campaigns, hosting and joined sessions here exactly as on the desktop. This file
+// answers what differs in a browser: your account is your relay account; friends, messages, the planner and
+// notifications go to the relay; characters and packs live in your relay account. Anything that needs files on
+// disk (a vault folder, your own music, the prop library) answers "needs the desktop app".
 import { emit, handle, webWindow } from './electron'
 import * as relayClient from '../src/server/relay/relayClient'
 import { RELAY_URL, RELAY_DIRECTORY_PATH } from './relayConfig'
 import { connectPresence, disconnectPresence, queryOnline } from '../src/main/relaySocket'
 import { getFriendHostingSessionId, getRelaySession, getRelayStatus, isFriendOnline, setRelaySession, type RelaySession } from '../src/main/relayState'
-import { getJoinedSessionId, joinSession, leaveSession, sendRequest } from '../src/main/sessionClient'
-import type { RequestKind } from '../src/server/relay/sessionProtocol'
+import { leaveSession } from '../src/main/sessionClient'
+import { stopSessionHost } from '../src/main/sessionHost'
+import { setCurrentIdentity } from '../src/main/appState'
+import { getLocalDb } from '../src/server/db/localDb'
+import { PackLibraryRepo } from '../src/server/repositories/packRepo'
 import { emptyCharacterSheet, type CharacterSheetData } from '@shared/dnd5e'
 import { normalizeWithOwnPacks } from '@shared/content/sheet'
 import { srdPack } from '@shared/content/srd'
@@ -47,8 +51,23 @@ function keep(session: RelaySession | null): void {
 }
 const identityOf = (s: RelaySession): Identity => ({ id: s.userId, displayName: s.username })
 
+// The desktop's handlers (registerIpc.ts) run campaigns for whoever's signed in: here, your relay account. Its row
+// in the local database is what your pack library hangs off.
+const localDb = (): ReturnType<typeof getLocalDb> => getLocalDb('/userData')
+function becomeIdentity(session: RelaySession): void {
+  setCurrentIdentity({ id: session.userId, displayName: session.username, passwordHash: '', password: '' })
+  try {
+    localDb()
+      .prepare("INSERT INTO identity (id, display_name, password_hash) VALUES (?, ?, '') ON CONFLICT(id) DO UPDATE SET display_name = excluded.display_name")
+      .run(session.userId, session.username)
+  } catch (err) {
+    console.error('[web] couldn’t record this account locally', err)
+  }
+}
+
 /** Signed in: the relay session, live presence, then (as the desktop does) your saved look from the account. */
 function start(session: RelaySession): LoginResult {
+  becomeIdentity(session)
   setRelaySession(session)
   keep(session)
   connectPresence(session.token, win)
@@ -111,8 +130,10 @@ handle('identity:sign-out', async () => {
   // Signing out stops this browser getting the account's notifications too.
   await turnPushOff().catch(() => undefined)
   leaveSession()
+  stopSessionHost()
   disconnectPresence()
   setRelaySession(null)
+  setCurrentIdentity(null)
   keep(null)
   characters = new Map()
 })
@@ -210,75 +231,9 @@ handle('relay:admin:list-accounts', () => withSession((t) => relayClient.adminLi
 handle('relay:admin:remove-account', (userId: unknown) => withSession(async (t) => done(await relayClient.adminRemoveAccount(t, String(userId)))))
 handle('relay:admin:update-account', (userId: unknown, input: unknown) => withSession((t) => relayClient.adminUpdateAccount(t, String(userId), input as { username?: string; newPassword?: string })))
 
-// --- Playing at someone's table -------------------------------------------------
-
-handle('sessions:status', () => ({ hosting: false }))
-handle('sessions:start', () => fail('Hosting a session needs the NoteGoblin desktop app.'))
-handle('sessions:stop', () => undefined)
-handle('sessions:join', async (sessionId: unknown) => {
-  const s = getRelaySession()
-  if (!s) return fail('Not connected to the relay.')
-  const r = await joinSession(String(sessionId), s.token, s.username, win)
-  return r.ok ? ok(undefined) : r
-})
-handle('sessions:leave', () => leaveSession())
-
-/** A call that goes to the DM you're playing with, as the desktop's does (see registerIpc.ts's requireJoinedSession). */
-function toDm(sessionId: unknown, kind: RequestKind, payload: unknown): Promise<ApiResult<unknown>> {
-  if (typeof sessionId !== 'string' || sessionId !== getJoinedSessionId()) return Promise.resolve(fail('Join a session first.'))
-  return sendRequest(kind, payload)
-}
-/** Same, when only one session can be joined anyway (the call doesn't name it). */
-const toJoined = (kind: RequestKind, payload: unknown): Promise<ApiResult<unknown>> => toDm(getJoinedSessionId(), kind, payload)
-
-handle('campaigns:list', (sid: unknown) => (sid ? toDm(sid, 'campaigns.list', {}) : ok([])))
-handle('campaigns:players', (campaignId: unknown, sid: unknown) => toDm(sid, 'campaigns.players', { campaignId }))
-handle('campaigns:join', (campaignId: unknown, sid: unknown) => toDm(sid, 'campaigns.join', { campaignId }))
-handle('campaigns:get-active', (sid: unknown) => (sid ? toDm(sid, 'campaigns.getActive', {}) : ok(null)))
-handle('campaigns:join-active', (sid: unknown) => toDm(sid, 'campaigns.joinActive', {}))
-handle('notes:list', (campaignId: unknown, sid: unknown) => toDm(sid, 'notes.list', { campaignId }))
-handle('notes:create', (campaignId: unknown, input: unknown, sid: unknown) => toDm(sid, 'notes.create', { campaignId, input }))
-handle('notes:update', (campaignId: unknown, noteId: unknown, input: unknown, sid: unknown) => toDm(sid, 'notes.update', { campaignId, noteId, input }))
-handle('notes:remove', (campaignId: unknown, noteId: unknown, sid: unknown) => toDm(sid, 'notes.remove', { campaignId, noteId }))
-handle('folders:list', (campaignId: unknown, sid: unknown) => toDm(sid, 'folders.list', { campaignId }))
-handle('folders:create', (campaignId: unknown, input: unknown, sid: unknown) => toDm(sid, 'folders.create', { campaignId, input }))
-handle('folders:update', (campaignId: unknown, folderId: unknown, input: unknown, sid: unknown) => toDm(sid, 'folders.update', { campaignId, folderId, input }))
-handle('folders:remove', (campaignId: unknown, folderId: unknown, sid: unknown) => toDm(sid, 'folders.remove', { campaignId, folderId }))
-for (const [channel, kind] of [
-  ['quests:get', 'quests.get'],
-  ['worldMap:get', 'worldMap.get'],
-  ['reputation:get', 'reputation.get'],
-  ['boards:get', 'boards.get'],
-  ['stash:get', 'stash.get'],
-  ['vehicles:get', 'vehicles.get'],
-  ['calendar:get', 'calendar.get'],
-  ['sessionDecks:list', 'sessionDecks.list'],
-  ['sessionDecks:getLive', 'sessionDecks.getLive'],
-  ['messages:list', 'messages.list'],
-  ['campaignPacks:list', 'campaignPacks.list']
-] as Array<[string, RequestKind]>) {
-  handle(channel, (campaignId: unknown, sid: unknown) => toDm(sid, kind, { campaignId }))
-}
-handle('worldMap:image', (campaignId: unknown, mapId: unknown, sid: unknown) => toDm(sid, 'worldMap.image', { campaignId, mapId }))
-handle('calendar:event-note', (campaignId: unknown, eventId: unknown, sid: unknown) => toDm(sid, 'calendar.eventNote', { campaignId, eventId }))
-handle('boards:change', (campaignId: unknown, change: unknown, sid: unknown) => toDm(sid, 'boards.change', { campaignId, change }))
-handle('boards:presence', (campaignId: unknown, presence: unknown, sid: unknown) => void toDm(sid, 'boards.presence', { campaignId, presence }))
-handle('stash:change', (campaignId: unknown, change: unknown, sid: unknown) => toDm(sid, 'stash.change', { campaignId, change }))
-handle('messages:send', (campaignId: unknown, input: unknown, sid: unknown) => toDm(sid, 'messages.send', { campaignId, input }))
-handle('presence:subscribe', (sid: unknown, campaignId: unknown) => void toDm(sid, 'presence.subscribe', { campaignId }))
-handle('presence:select-character', (sid: unknown, characterName: unknown) => void toDm(sid, 'presence.selectCharacter', { characterName }))
-handle('characters:sync-selected', (sid: unknown, character: unknown) => void toDm(sid, 'characters.sync', { character }))
-handle('characters:get-player-character', (userId: unknown) => toJoined('characters.getPlayerCharacter', { userId }))
-handle('battleMap:fetch', (sid: unknown) => toDm(sid, 'battleMap.get', {}))
-handle('battleMap:fetch-image', (sid: unknown, imageId: unknown) => toDm(sid, 'battleMap.image', imageId ? { imageId } : {}))
-handle('battleMap:move-token', (sid: unknown, combatantId: unknown, x: unknown, y: unknown) => toDm(sid, 'battleMap.moveToken', { combatantId, x, y }))
-handle('battleMap:face-token', (sid: unknown, combatantId: unknown, facing: unknown) => toDm(sid, 'battleMap.faceToken', { combatantId, facing }))
-handle('battleMap:drag-token', (sid: unknown, combatantId: unknown, x: unknown, y: unknown) => void toDm(sid, 'battleMap.dragToken', { combatantId, x, y }))
-handle('battleMap:mark-player', (sid: unknown, mark: unknown) => void toDm(sid, 'battleMap.mark', { mark }))
-handle('initiative:get', () => toJoined('initiative.get', {}))
-handle('initiative:set-mine', (initiative: unknown) => void toJoined('initiative.setMine', { initiative }))
-handle('dice:broadcast', (sid: unknown, roll: unknown) => void toDm(sid, 'dice.roll', { roll }))
-handle('sfx-board:broadcast', (sfxId: unknown) => void toJoined('sfxBoard.play', { sfxId }))
+// --- Campaigns, hosting and playing at someone's table ---------------------------
+// All the desktop's own (registerIpc.ts): your campaigns are in this browser's database (web/shims/betterSqlite.ts)
+// and follow your account to your other devices, as on the desktop; a session you join or host goes over the relay.
 
 // --- Homebrew packs: your library, kept in your relay account ------------------------------
 // The same library as the desktop app's (src/main/packCloudSync.ts keeps that one in step with the account).
@@ -298,8 +253,18 @@ function loadPacks(): Promise<void> {
       if (p && parsed?.success) next.set(parsed.data.id, { pack: parsed.data, createdAt: p.updatedAt, updatedAt: p.updatedAt })
     }
     library = next
+    mirrorPacks()
   })().finally(() => (packsLoading = null))
   return packsLoading
+}
+
+/** The library, copied where the desktop's handlers look for it (a campaign enables packs from there). */
+function mirrorPacks(): void {
+  const s = getRelaySession()
+  if (!s) return
+  const repo = new PackLibraryRepo(localDb())
+  for (const p of repo.list(s.userId)) if (!library.has(p.pack.id)) repo.remove(s.userId, p.pack.id)
+  for (const p of library.values()) repo.save(s.userId, p.pack, p.updatedAt)
 }
 
 /** Into the library and up to your account. */
@@ -310,6 +275,7 @@ async function keepPack(pack: ContentPack): Promise<string | null> {
   const result = await relayClient.setCloudPack(s.token, { id: pack.id, updatedAt: now, pack })
   if (!result.ok) return result.error
   library.set(pack.id, { pack, createdAt: library.get(pack.id)?.createdAt ?? now, updatedAt: now })
+  mirrorPacks()
   return null
 }
 
@@ -319,6 +285,7 @@ async function dropPack(packId: string): Promise<string | null> {
   const result = await relayClient.removeCloudPack(s.token, packId, new Date().toISOString())
   if (!result.ok) return result.error
   library.delete(packId)
+  mirrorPacks()
   return null
 }
 
@@ -504,3 +471,13 @@ handle('library:downloaded', () => [])
 handle('music:list-custom', () => ({}))
 handle('sfx-entity:list-custom', () => ({}))
 handle('music:library-meta', () => undefined)
+
+// Files on disk: your own music and sounds, the prop library, the sound library's downloads and a vault folder.
+for (const c of [
+  'music:add-custom-files', 'music:add-custom-track', 'music:remove-custom-track', 'music:rename-custom-track',
+  'sfx-entity:set-custom', 'sfx-entity:remove-custom', 'library:download', 'library:remove', 'files:choose-vault-folder',
+  'props:add', 'props:create-folder', 'props:move', 'props:read', 'props:rename', 'props:rename-folder', 'props:trash'
+]) {
+  handle(c, () => fail(NEEDS_DESKTOP))
+}
+handle('props:list', () => ok({ folders: [], props: [] }))

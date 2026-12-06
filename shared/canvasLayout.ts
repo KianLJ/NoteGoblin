@@ -17,6 +17,9 @@
  * `minimized` remembers the size it goes back to.
  */
 
+/** Where a mode's saved layouts are kept on this device (the Layouts menu); they follow your account with your look (theme.ts). */
+export const layoutsStorageKey = (mode: string): string => `gb-canvas-presets:${mode}`
+
 export const GRID = 16
 export const MIN_ZOOM = 0.25
 export const MAX_ZOOM = 2

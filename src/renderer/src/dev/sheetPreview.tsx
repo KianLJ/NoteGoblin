@@ -208,6 +208,7 @@ import { CanvasShowcase } from './canvasShowcase'
 import { applyFont, applyFontScale, getStoredFontId, getStoredFontScale, initTheme } from '../theme'
 import '../styles/global.css'
 import '../styles/primitives.css'
+import '../styles/touch.css'
 
 /**
  * Anything the sheet asks window.goblin for: callable (returns itself, so an

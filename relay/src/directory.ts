@@ -38,6 +38,11 @@ interface StoredCampaignSnapshot {
   campaignJson: unknown
   notes: unknown[]
   folders: unknown[]
+  /** The rest of the campaign (battle maps, quests, maps and their pictures, the stash...), kept apart as it can be
+   * many megabytes: in R2 when the relay has it, beside the snapshot otherwise. Absent from older apps' pushes. */
+  extras?: unknown
+  /** Whether extras have ever been stored, so the list can say so without reading them. */
+  hasExtras?: boolean
 }
 
 /** Opaque to the relay apart from the top-level list fields — see handleSetCharacter. */
@@ -369,7 +374,8 @@ export class Directory extends Server<Env> {
     const list = [...stored.entries()].map(([key, value]) => ({
       campaignId: key.slice(`campaign:${account.id}:`.length),
       name: value.name,
-      updatedAt: value.updatedAt
+      updatedAt: value.updatedAt,
+      hasExtras: !!value.hasExtras
     }))
     return json(list)
   }
@@ -379,7 +385,29 @@ export class Directory extends Server<Env> {
     if (!account) return json({ error: 'Unauthorized' }, 401)
     const snapshot = await this.ctx.storage.get<StoredCampaignSnapshot>(`campaign:${account.id}:${campaignId}`)
     if (!snapshot) return json({ error: 'Not found' }, 404)
-    return json(snapshot)
+    const extras = await this.readCampaignExtras(account.id, campaignId)
+    return json(extras === undefined ? snapshot : { ...snapshot, extras })
+  }
+
+  private campaignExtrasKey(accountId: string, campaignId: string): string {
+    return `campaign-extras/${accountId}/${campaignId}.json`
+  }
+
+  private async readCampaignExtras(accountId: string, campaignId: string): Promise<unknown> {
+    if (!this.env.AUDIO) return this.ctx.storage.get(`campaignExtras:${accountId}:${campaignId}`)
+    const obj = await this.env.AUDIO.get(this.campaignExtrasKey(accountId, campaignId))
+    return obj ? ((await obj.json()) as unknown) : undefined
+  }
+
+  private async writeCampaignExtras(accountId: string, campaignId: string, extras: unknown): Promise<void> {
+    if (!this.env.AUDIO) return void (await this.ctx.storage.put(`campaignExtras:${accountId}:${campaignId}`, extras))
+    await this.env.AUDIO.put(this.campaignExtrasKey(accountId, campaignId), JSON.stringify(extras), { httpMetadata: { contentType: 'application/json' } })
+  }
+
+  private async removeCampaignExtras(accountId: string, campaignIds: string[]): Promise<void> {
+    if (!campaignIds.length) return
+    await this.ctx.storage.delete(campaignIds.map((id) => `campaignExtras:${accountId}:${id}`))
+    await this.env.AUDIO?.delete(campaignIds.map((id) => this.campaignExtrasKey(accountId, id)))
   }
 
   private async handleSetCampaignSnapshot(req: Request, campaignId: string): Promise<Response> {
@@ -396,7 +424,14 @@ export class Directory extends Server<Env> {
       notes: body.notes,
       folders: body.folders
     }
-    await this.ctx.storage.put(`campaign:${account.id}:${campaignId}`, snapshot)
+    const key = `campaign:${account.id}:${campaignId}`
+    if (body.extras && typeof body.extras === 'object') {
+      await this.writeCampaignExtras(account.id, campaignId, body.extras)
+      snapshot.hasExtras = true
+    } else {
+      snapshot.hasExtras = !!(await this.ctx.storage.get<StoredCampaignSnapshot>(key))?.hasExtras
+    }
+    await this.ctx.storage.put(key, snapshot)
     return json({ ok: true })
   }
 
@@ -459,6 +494,7 @@ export class Directory extends Server<Env> {
     const account = await this.authenticate(req)
     if (!account) return json({ error: 'Unauthorized' }, 401)
     await this.ctx.storage.delete(`campaign:${account.id}:${campaignId}`)
+    await this.removeCampaignExtras(account.id, [campaignId])
     return json({ ok: true })
   }
 
@@ -805,6 +841,7 @@ export class Directory extends Server<Env> {
     }
 
     const campaignSnapshots = await this.ctx.storage.list({ prefix: `campaign:${account.id}:` })
+    await this.removeCampaignExtras(account.id, [...campaignSnapshots.keys()].map((k) => k.slice(`campaign:${account.id}:`.length)))
 
     await this.ctx.storage.delete([
       `user:${account.id}`,

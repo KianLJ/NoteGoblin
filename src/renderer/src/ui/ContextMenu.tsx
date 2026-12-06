@@ -15,6 +15,8 @@ export interface ContextMenuItem {
   danger?: boolean
   /** Draws a divider above this item, starting a new group. */
   separatorBefore?: boolean
+  /** What sort of thing it opens (a tool kind, `note`, `monster`…): the radial menu colours it like the bottom bar does. */
+  kind?: string
 }
 
 export interface ContextMenuState {

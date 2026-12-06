@@ -3659,3 +3659,14 @@ body.gb-canvas-dragging .gb-canvas-node-body {
     animation: none;
   }
 }
+
+/* A narrower window (a tablet held upright): the toolbar's groups show their icons only, so the bar fits. */
+@media (max-width: 1000px) {
+  .gb-tg-label {
+    display: none;
+  }
+
+  .gb-tg-btn {
+    gap: 0;
+  }
+}

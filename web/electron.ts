@@ -20,7 +20,18 @@ export function emit(channel: string, ...args: unknown[]): void {
 }
 
 /** Stands in for the desktop's BrowserWindow where shared main-process code (sessionClient.ts, relaySocket.ts) sends to it. */
-export const webWindow = { webContents: { send: emit }, isDestroyed: () => false }
+export const webWindow = {
+  webContents: { send: emit },
+  isDestroyed: () => false,
+  // The desktop's window controls (registerIpc.ts): a browser tab has none of them.
+  on: (): void => undefined,
+  focus: () => window.focus(),
+  isMaximized: () => false,
+  maximize: (): void => undefined,
+  unmaximize: (): void => undefined,
+  minimize: (): void => undefined,
+  close: (): void => undefined
+}
 
 export const ipcRenderer = {
   invoke: async (channel: string, ...args: unknown[]): Promise<unknown> => {
@@ -50,3 +61,43 @@ export const contextBridge = {
 
 /** Dropped files have no disk path in a browser. */
 export const webUtils = { getPathForFile: (): string => '' }
+
+// --- The main-process side, so the desktop's own campaign and hosting code (src/main/registerIpc.ts,
+// sessionHost.ts) runs here too: `ipcMain.handle` answers the same channels as `handle` above.
+
+/** The folder the desktop keeps its databases in; on the web just a name for them (web/shims). */
+export const app = {
+  getPath: (name: string): string => `/${name}`,
+  getVersion: (): string => __APP_VERSION__,
+  isPackaged: true,
+  on: (): void => undefined,
+  whenReady: (): Promise<void> => Promise.resolve()
+}
+
+export const ipcMain = {
+  handle: (channel: string, fn: (event: unknown, ...args: unknown[]) => unknown): void =>
+    handle(channel, (...args) => fn({ sender: webWindow.webContents }, ...args)),
+  on: (): void => undefined,
+  removeHandler: (channel: string): void => void handlers.delete(channel)
+}
+
+/** No native file dialogs: anything that asks for a file on disk is cancelled. */
+export const dialog = {
+  showOpenDialog: async () => ({ canceled: true, filePaths: [] as string[] }),
+  showSaveDialog: async () => ({ canceled: true, filePath: undefined }),
+  showMessageBox: async () => ({ response: 0 })
+}
+
+export const shell = { openExternal: async (url: string): Promise<void> => void window.open(url, '_blank', 'noopener') }
+
+/** Nothing's remembered on disk in a browser (web/host.ts keeps your sign-in itself). */
+export const safeStorage = {
+  isEncryptionAvailable: (): boolean => false,
+  encryptString: (s: string): string => s,
+  decryptString: (s: string): string => s
+}
+
+export const net = { fetch: (input: RequestInfo, init?: RequestInit) => fetch(input, init) }
+export const protocol = { handle: (): void => undefined, registerSchemesAsPrivileged: (): void => undefined }
+export const session = { fromPartition: () => ({}), defaultSession: {} }
+export class BrowserWindow {}

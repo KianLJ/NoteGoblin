@@ -25,7 +25,6 @@ import { KeepAliveOutlet, useKeepAliveHost } from '../canvas/KeepAlive'
 import { useCanvasLayout } from '../canvas/useCanvasLayout'
 import { renameNode } from '@shared/canvasLayout'
 import { DYNAMIC_SIZE, TOOL_META, TOOLS_BY_MODE } from '@shared/canvasTools'
-import { findNode } from '@shared/canvasLayout'
 import type { ContextMenuItem } from '../../ui/ContextMenu'
 import { TOOL_ICONS } from '../canvas/toolIcons'
 import { QuickSearch, QuickSearchButton, noteTarget, useQuickSearchKey } from '../canvas/QuickSearch'
@@ -447,13 +446,14 @@ export function PlayerWorkspaceBody({
   /** The right-click menu on empty canvas: new things to put at the spot clicked (Add ▸), then sheets to open there. */
   function contextMenu(at: CanvasPoint): { add: ContextMenuItem[]; open: ContextMenuItem[] } {
     const add: ContextMenuItem[] = []
-    if (activeCampaign && !isOffline) add.push({ label: 'Party note', icon: <FileIcon />, onSelect: () => void newNoteAt('shared', at) })
-    if (lastActiveCharacter) add.push({ label: 'Private note', icon: <FileIcon />, onSelect: () => void newNoteAt('private', at) })
-    add.push({ label: 'Character…', icon: <UserIcon />, onSelect: () => setCreator({ editing: null }) })
-    const open: ContextMenuItem[] = [
+    if (activeCampaign && !isOffline) add.push({ label: 'Party note', icon: <FileIcon />, kind: 'note', onSelect: () => void newNoteAt('shared', at) })
+    if (lastActiveCharacter) add.push({ label: 'Private note', icon: <FileIcon />, kind: 'note', onSelect: () => void newNoteAt('private', at) })
+    add.push({ label: 'Character…', icon: <UserIcon />, kind: 'players', onSelect: () => setCreator({ editing: null }) })
+    // Your characters, then the rest of the party's, under one Character sheets ▸.
+    const sheets: ContextMenuItem[] = [
       ...(characters ?? []).map(
         (c): ContextMenuItem => ({
-          label: `Open ${c.name || 'Unnamed Character'}’s sheet`,
+          label: c.name || 'Unnamed Character',
           icon: <UserIcon />,
           onSelect: () => {
             canvasRef.current?.openAt(`character:${c.id}`, DYNAMIC_SIZE.character, at)
@@ -465,9 +465,9 @@ export function PlayerWorkspaceBody({
         .filter((p) => p.userId !== myUserId && p.characterName)
         .map(
           (p, i): ContextMenuItem => ({
-            label: `Open ${p.characterName}’s sheet (${p.displayName})`,
+            label: `${p.characterName} (${p.displayName})`,
             icon: <UserIcon />,
-            separatorBefore: i === 0,
+            separatorBefore: i === 0 && !!characters?.length,
             onSelect: () => {
               canvasRef.current?.openAt('partySheet:viewed', DYNAMIC_SIZE.partySheet, at)
               void viewPartyMemberCharacter(p.userId)
@@ -475,15 +475,7 @@ export function PlayerWorkspaceBody({
           })
         )
     ]
-    // The built-in tools aren't new things, so they're not under Add: one Tools ▸ to open any that's closed, here.
-    const closedTools = TOOLS_BY_MODE.player.filter((kind) => tools[kind] !== undefined && !findNode(layout, kind))
-    if (closedTools.length > 0) {
-      open.push({
-        label: 'Open a tool here',
-        separatorBefore: true,
-        submenu: closedTools.map((kind) => ({ label: TOOL_META[kind].title, icon: TOOL_ICONS[kind], onSelect: () => canvasRef.current?.openTool(kind, at) }))
-      })
-    }
+    const open: ContextMenuItem[] = sheets.length ? [{ label: 'Character sheets', icon: <UserIcon />, kind: 'players', submenu: sheets.map((s) => ({ ...s, kind: 'players' })) }] : []
     // Shared collections need the DM's app, so only while at their table.
     const newBoard = shared.add(at)
     if (newBoard) add.push(newBoard)
