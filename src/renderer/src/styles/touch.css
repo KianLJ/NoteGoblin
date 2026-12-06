@@ -55,9 +55,22 @@
     height: 32px;
   }
 
-  /* No long-press text callout or picture drag on the canvas: a long press there is the radial menu. */
-  .gb-canvas {
+  /* No long-press link or picture callout: a long press is the right-click menu (ui/longPressMenu.ts), and on
+     empty canvas the radial menu. Text fields keep theirs, for paste. */
+  /* iOS starts selecting text partway through a long press, which cancels it: the app's own text isn't
+     selectable on a touch screen. Fields and the note editor are, so their text can be selected and pasted. */
+  body {
     -webkit-touch-callout: none;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  input,
+  textarea,
+  [contenteditable='true'],
+  .cm-editor {
+    -webkit-touch-callout: default;
+    -webkit-user-select: text;
+    user-select: text;
   }
 
   .gb-radial,

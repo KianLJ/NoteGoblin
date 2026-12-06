@@ -1,4 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
+import { getStoredFontScale } from '../../theme'
 import { noteEditorMenu, pasteSpreadsheet, toggleWrap } from './noteEditorMenu'
 import { TableWidget } from './tableWidget'
 import { parseTable } from '../../markdownTable'
@@ -834,6 +836,36 @@ const imageDropHandler = EditorView.domEventHandlers({
   }
 })
 
+/**
+ * Text selected with a finger: where the Format button goes (just under the selection's end, in screen pixels), or
+ * null. A long press in the editor has to stay the phone's own text selection, so on a touch screen this button is
+ * how the right-click menu (formatting, hiding, inserting) opens instead.
+ */
+function touchSelectionTracker(onPlace: { current: (at: { x: number; y: number } | null) => void }): Extension {
+  let touch = false
+  const place = (view: EditorView): void => {
+    const sel = view.state.selection.main
+    const c = touch && !sel.empty && document.activeElement === view.contentDOM ? view.coordsAtPos(sel.to) : null
+    onPlace.current(c ? { x: c.left, y: c.bottom } : null)
+  }
+  return [
+    EditorView.domEventHandlers({
+      pointerdown(event) {
+        touch = event.pointerType === 'touch'
+        return false
+      },
+      blur(_event, view) {
+        // A tap on the button itself blurs nothing (it keeps focus); anything else that takes focus hides it.
+        setTimeout(() => place(view), 0)
+        return false
+      }
+    }),
+    EditorView.updateListener.of((u) => {
+      if (u.selectionSet || u.focusChanged || u.geometryChanged || u.viewportChanged) place(u.view)
+    })
+  ]
+}
+
 export const MarkdownLiveEditor = forwardRef<MarkdownLiveEditorHandle, MarkdownLiveEditorProps>(
   function MarkdownLiveEditor(
     { defaultValue, campaignId, knownTitlesRef, notesRef, onChange, onWikilinkClick, onWikilinkContextMenu, onDiceRoll, onOneShotPlay, players, viewer, readOnly, insertMenu, onGoblinMark },
@@ -844,6 +876,8 @@ export const MarkdownLiveEditor = forwardRef<MarkdownLiveEditorHandle, MarkdownL
     const readOnlyCompartment = useRef(new Compartment()).current
     const [menu, setMenu] = useState<ContextMenuState | null>(null)
     const setMenuRef = useRef(setMenu)
+    const [formatAt, setFormatAt] = useState<{ x: number; y: number } | null>(null)
+    const setFormatAtRef = useRef(setFormatAt)
     const playersRef = useRef<TablePlayer[]>(players ?? [])
     const viewerRef = useRef<Viewer>(viewer)
     const insertMenuRef = useRef<ContextMenuItem[]>(insertMenu ?? [])
@@ -867,6 +901,7 @@ export const MarkdownLiveEditor = forwardRef<MarkdownLiveEditorHandle, MarkdownL
             livePreviewExtension(knownTitlesRef, campaignId, setMenuRef, onWikilinkClick, onWikilinkContextMenu, onDiceRoll, onOneShotPlay),
             hiddenBlockField(playersRef, viewerRef),
             editorMenuHandler(setMenuRef, playersRef, insertMenuRef),
+            touchSelectionTracker(setFormatAtRef),
             goblinMarks(onGoblinMarkRef),
             keymap.of([
               { key: 'Mod-b', run: (view) => toggleWrap(view, '**') },
@@ -982,8 +1017,38 @@ export const MarkdownLiveEditor = forwardRef<MarkdownLiveEditorHandle, MarkdownL
 
     return (
       <>
-        <div ref={containerRef} style={{ height: '100%', overflow: 'auto' }} />
+        <div
+          ref={containerRef}
+          style={{ height: '100%', overflow: 'auto' }}
+          onScroll={() => {
+            const view = viewRef.current
+            const sel = view?.state.selection.main
+            const c = formatAt && view && sel && !sel.empty ? view.coordsAtPos(sel.to) : null
+            if (formatAt) setFormatAt(c ? { x: c.left, y: c.bottom } : null)
+          }}
+        />
         <ContextMenu state={menu} onClose={() => setMenu(null)} />
+        {formatAt &&
+          !menu &&
+          createPortal(
+            <button
+              type="button"
+              className="gb-btn gb-btn--secondary gb-format-btn"
+              style={{ position: 'fixed', left: formatAt.x / getStoredFontScale() - 12, top: formatAt.y / getStoredFontScale() + 10, zIndex: 60 }}
+              // Keeps the editor focused, so the selection the menu acts on stays.
+              onPointerDown={(e) => e.preventDefault()}
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                const view = viewRef.current
+                if (!view) return
+                const { x, y } = formatAt
+                view.contentDOM.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: y - 4 }))
+              }}
+            >
+              Format
+            </button>,
+            document.getElementById('gb-popup-layer') ?? document.body
+          )}
       </>
     )
   }
