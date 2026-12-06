@@ -53,6 +53,33 @@ export interface WhatsNewPost {
 /** Newest first. Each version's post shows once you're running that version (it needs a CHANGELOG entry too). */
 export const WHATS_NEW_POSTS: WhatsNewPost[] = [
   {
+    version: '0.23.0',
+    title: 'Run your table from anywhere',
+    intro: 'Your campaigns now go wherever you do, and NoteGoblin is easier to use with a finger.',
+    sections: [
+      {
+        heading: 'DM from the web app',
+        body: 'Switch to DM Mode in the web app to make, run and host campaigns, just like on the desktop. Your friends join the same way they always have. Keep the tab open while you host, and use one NoteGoblin tab at a time.'
+      },
+      {
+        heading: 'Your whole campaign, on every device',
+        body: 'Battle maps, quests, world maps, the party stash, collections, reputation, vehicles, the calendar and session decks now follow your account along with your notes. Change something on one device and it’s there on the next one a few seconds later.'
+      },
+      {
+        heading: 'Picks up where you left off',
+        body: 'Saved layouts come with you to your other devices, and NoteGoblin reopens the campaign and character you had open last instead of the first one in the list.'
+      },
+      {
+        heading: 'The radial menu',
+        body: 'Hold right-click on the canvas and a wheel of tools fans out around your pointer, grouped and coloured like the toolbar. Slide onto a group to open it and let go on a tool to open it there. A quick right-click still brings up the usual menu.'
+      },
+      {
+        heading: 'Made for tablets',
+        body: 'Pinch to zoom the canvas, long-press for the radial menu, and grab boxes by bigger handles. Buttons that only appeared on hover are always there on a touch screen, and the toolbar fits a tablet held upright.'
+      }
+    ]
+  },
+  {
     version: '0.22.0',
     title: 'The goblin reads your notes',
     intro: 'The goblin has learned to read, and it has opinions about your notes.',
