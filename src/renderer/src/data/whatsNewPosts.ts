@@ -53,6 +53,33 @@ export interface WhatsNewPost {
 /** Newest first. Each version's post shows once you're running that version (it needs a CHANGELOG entry too). */
 export const WHATS_NEW_POSTS: WhatsNewPost[] = [
   {
+    version: '0.22.0',
+    title: 'The goblin reads your notes',
+    intro: 'The goblin has learned to read, and it has opinions about your notes.',
+    sections: [
+      {
+        heading: 'Scan a note',
+        body: 'Every note and session scene has a little goblin in its toolbar. Click it and the goblin underlines what needs a look: a monster with no stats, a check with no DC, a thread that could be a quest, a fight with nobody in it. Click an underline for its tip, then apply its fix, save its fight, add its quest or dismiss it. On a scene it also checks how the scene will run. Players can scan their own notes too.'
+      },
+      {
+        heading: 'A goblin that does things',
+        body: 'Replies now appear as the goblin writes them. Ask it to build a fight, draft an NPC, add a quest or change the party’s standing, and it drafts it for you to approve with one click. Roll the dice in a reply, copy it, or add it to your note, and ask for a “Previously…” recap of your last session.'
+      },
+      {
+        heading: 'Reputation, your way',
+        body: 'Track standing that isn’t with a faction, like a town’s mood or a rival, and name the levels of standing yourself, for the whole campaign or one tracker.'
+      },
+      {
+        heading: 'Links that follow a rename',
+        body: 'Rename a note other notes link to and NoteGoblin asks whether to update those links too.'
+      },
+      {
+        heading: 'Smoother on the canvas',
+        body: 'Two-finger panning keeps going when your pointer drifts over a box or map, zooming a map no longer zooms the canvas too, and hover tips wait for your pointer to stop instead of popping up as you sweep past.'
+      }
+    ]
+  },
+  {
     version: '0.21.0',
     title: 'Meet the goblin',
     intro: 'A small helper has moved into the corner of your canvas.',
