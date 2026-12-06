@@ -131,12 +131,14 @@ export function RadialMenu({ menu, onClose }: { menu: RadialMenuState; onClose: 
   // Kept inside the window (in the font-scale box's own pixels), with room for any submenu's ring.
   const scale = getStoredFontScale()
   const reach = Math.max(inner.r2, ...menu.items.map((item) => (item.submenu?.length ? inner.r2 + RING_GAP + fitLabels(item.submenu).depth : 0))) + 4
-  const cx = Math.min(Math.max(reach, menu.x / scale), window.innerWidth / scale - reach)
-  const cy = Math.min(Math.max(reach, menu.y / scale), window.innerHeight / scale - reach)
+  // A window too small for the whole thing (a phone on its side) gets it shrunk to fit, rather than cut off.
+  const fit = Math.min(1, window.innerWidth / scale / 2 / reach, window.innerHeight / scale / 2 / reach)
+  const cx = Math.min(Math.max(reach * fit, menu.x / scale), window.innerWidth / scale - reach * fit)
+  const cy = Math.min(Math.max(reach * fit, menu.y / scale), window.innerHeight / scale - reach * fit)
 
   // The listeners below read the latest layout through this.
-  const live = useRef({ inner, outer, sub, cx, cy, scale, hover })
-  live.current = { inner, outer, sub, cx, cy, scale, hover }
+  const live = useRef({ inner, outer, sub, cx, cy, scale, fit, hover })
+  live.current = { inner, outer, sub, cx, cy, scale, fit, hover }
 
   function pick(item: ContextMenuItem | undefined): void {
     // Once only: a tap on a touch screen is a release and then a click.
@@ -158,9 +160,9 @@ export function RadialMenu({ menu, onClose }: { menu: RadialMenuState; onClose: 
     playUi('open')
     /** The slice in the direction of a window point, and how far out that point is. */
     function hitAt(clientX: number, clientY: number): { hit: { ring: 'in' | 'out'; i: number } | null; d: number } {
-      const { inner, outer, cx, cy, scale } = live.current
-      const dx = clientX / scale - cx
-      const dy = clientY / scale - cy
+      const { inner, outer, cx, cy, scale, fit } = live.current
+      const dx = (clientX / scale - cx) / fit
+      const dy = (clientY / scale - cy) / fit
       const d = Math.hypot(dx, dy)
       if (d < HUB) return { hit: null, d }
       const a = Math.atan2(dy, dx)
@@ -276,7 +278,7 @@ export function RadialMenu({ menu, onClose }: { menu: RadialMenuState; onClose: 
   return createPortal(
     <div
       className={closing ? 'gb-radial gb-radial--closing' : 'gb-radial'}
-      style={{ left: cx, top: cy }}
+      style={{ left: cx, top: cy, scale: fit < 1 ? String(fit) : undefined }}
       role="menu"
       aria-label="Canvas menu"
       onContextMenu={(e) => e.preventDefault()}

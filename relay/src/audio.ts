@@ -1,5 +1,5 @@
 import type { Env } from './env'
-import { verifyToken } from './lib/token'
+import { signText, verifyText, verifyToken } from './lib/token'
 
 /**
  * A DM's own music and sound effects, kept for their account in R2 so every device they sign in on has them
@@ -11,7 +11,13 @@ import { verifyToken } from './lib/token'
  *   GET  /audio/file/<id>        one song or sound
  *   PUT  /audio/file/<id>        stores one
  *   DELETE /audio/file/<id>      removes one
+ *   POST /audio/links            play links for some of them: { ids } in, { [id]: link } out
+ *   GET  /audio/play/<account>/<id>?exp=&sig=   one song or sound by play link, streamed (no sign-in needed)
+ *
+ * Play links are for the web app: an <audio> element can't send a sign-in, so it gets an address that plays that
+ * one file for a day instead of one carrying the account's own sign-in.
  */
+const PLAY_LINK_MS = 24 * 60 * 60 * 1000
 
 const MAX_FILE_BYTES = 60 * 1024 * 1024
 const MAX_ACCOUNT_BYTES = 2 * 1024 * 1024 * 1024
@@ -86,11 +92,45 @@ export async function handleLibrary(req: Request, env: Env, ctx: ExecutionContex
   return res
 }
 
+const playText = (userId: string, id: string, exp: number): string => `play:${userId}/${id}/${exp}`
+
+async function playLink(env: Env, userId: string, id: string): Promise<string> {
+  const exp = Date.now() + PLAY_LINK_MS
+  return `/audio/play/${userId}/${id}?exp=${exp}&sig=${await signText(secret(env), playText(userId, id, exp))}`
+}
+
+/** One of an account's files, by play link: streamed, and in pieces (Range) so a song can be skipped through. */
+async function play(req: Request, env: Env, bucket: R2Bucket, url: URL): Promise<Response> {
+  const [, , , userId, id] = url.pathname.split('/')
+  const exp = Number(url.searchParams.get('exp'))
+  const valid = !!userId && !!id && ID.test(userId) && ID.test(id) && exp > Date.now() && (await verifyText(secret(env), playText(userId, id, exp), url.searchParams.get('sig') ?? ''))
+  if (!valid || (req.method !== 'GET' && req.method !== 'HEAD')) return json({ error: 'Not found' }, 404)
+  const range = req.headers.get('range')
+  const obj = await bucket.get(`${userId}/files/${id}`, range ? { range: req.headers } : undefined)
+  if (!obj) return json({ error: 'Not found' }, 404)
+  const headers = new Headers({
+    'content-type': obj.httpMetadata?.contentType ?? 'application/octet-stream',
+    'accept-ranges': 'bytes',
+    'cache-control': 'private, max-age=86400',
+    etag: obj.httpEtag
+  })
+  if (range && obj.range && 'offset' in obj.range) {
+    const offset = obj.range.offset ?? 0
+    const length = obj.range.length ?? obj.size - offset
+    headers.set('content-range', `bytes ${offset}-${offset + length - 1}/${obj.size}`)
+    headers.set('content-length', String(length))
+    return new Response(req.method === 'HEAD' ? null : obj.body, { status: 206, headers })
+  }
+  headers.set('content-length', String(obj.size))
+  return new Response(req.method === 'HEAD' ? null : obj.body, { headers })
+}
+
 /** Null when it isn't an /audio/ request, so the caller routes it on as before. */
 export async function handleAudio(req: Request, env: Env): Promise<Response | null> {
   const url = new URL(req.url)
   if (!url.pathname.startsWith('/audio/')) return null
   if (!env.AUDIO) return json({ error: 'Music syncing isn’t set up on this relay yet.' }, 503)
+  if (url.pathname.startsWith('/audio/play/')) return play(req, env, env.AUDIO, url)
 
   const auth = req.headers.get('authorization')
   const payload = auth?.startsWith('Bearer ') ? await verifyToken(secret(env), auth.slice('Bearer '.length)) : null
@@ -117,6 +157,12 @@ export async function handleAudio(req: Request, env: Env): Promise<Response | nu
       return json({ ok: true })
     }
     return json({ error: 'Not found' }, 404)
+  }
+
+  if (what === 'links' && req.method === 'POST') {
+    const body = (await req.json().catch(() => null)) as { ids?: unknown } | null
+    const ids = Array.isArray(body?.ids) ? body.ids.filter((x): x is string => typeof x === 'string' && ID.test(x)).slice(0, 2000) : []
+    return json(Object.fromEntries(await Promise.all(ids.map(async (fileId) => [fileId, await playLink(env, userId, fileId)]))))
   }
 
   if (what === 'file' && id && ID.test(id)) {

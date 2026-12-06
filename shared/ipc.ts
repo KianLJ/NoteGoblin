@@ -710,7 +710,8 @@ export interface AppApi {
      * the id, since a player's client has no other way to resolve a file
      * that only exists on the DM's own disk.
      */
-    listCustom: () => Promise<Record<string, { id: string; title: string }[]>>
+    /** `url`: where to play it from, when not this computer's own copy (the web app plays your account's). */
+    listCustom: () => Promise<Record<string, { id: string; title: string; url?: string }[]>>
     /** Opens a native file picker scoped to audio files (several at once); returns what was added, empty if cancelled. */
     addCustomTrack: (groupId: string) => Promise<{ id: string; title: string }[]>
     /** Adds audio files dropped onto the app; anything that isn't an audio file is skipped. */

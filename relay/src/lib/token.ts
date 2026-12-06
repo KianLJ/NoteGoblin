@@ -32,6 +32,21 @@ async function importHmacKey(secret: string): Promise<CryptoKey> {
   ])
 }
 
+/** A signature for any short text (a play link, say), with the same secret as session tokens. */
+export async function signText(secret: string, text: string): Promise<string> {
+  const key = await importHmacKey(secret)
+  return toBase64Url(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(text)))
+}
+
+export async function verifyText(secret: string, text: string, signature: string): Promise<boolean> {
+  try {
+    const key = await importHmacKey(secret)
+    return await crypto.subtle.verify('HMAC', key, fromBase64Url(signature), new TextEncoder().encode(text))
+  } catch {
+    return false
+  }
+}
+
 export async function signToken(secret: string, userId: string): Promise<string> {
   const payload: SessionPayload = { userId, issuedAt: Date.now() }
   const body = toBase64Url(new TextEncoder().encode(JSON.stringify(payload)))

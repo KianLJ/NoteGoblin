@@ -50,7 +50,7 @@ export async function ensureCustomMusicLoaded(): Promise<void> {
   tracksByGroup = Object.fromEntries(
     Object.entries(raw).map(([groupId, list]) => [
       groupId,
-      list.map((t) => ({ id: t.id, title: t.title, url: `custom-music://${t.id}` }))
+      list.map((t) => ({ id: t.id, title: t.title, url: t.url ?? `custom-music://${t.id}` }))
     ])
   )
   notify()

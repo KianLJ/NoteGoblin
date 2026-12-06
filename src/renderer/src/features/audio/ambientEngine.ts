@@ -1,5 +1,6 @@
 import { getMix, getStoredAmbientLevel, onMixChange, setStoredAmbientLevel, getStoredMusicBroadcastEnabled } from './soundSettings'
 import { ambientLayersFor, findAmbientLayer } from '../../data/ambientLibrary'
+import { getElementVolume, setElementVolume } from './elementVolume'
 
 /**
  * A tiny local-only mixer for the Goblin Bard panel's Ambient layers — one
@@ -34,7 +35,7 @@ onMixChange((channel) => {
       clearInterval(fade)
       activeFades.delete(el)
     }
-    el.volume = level * getMix('music')
+    setElementVolume(el, level * getMix('music'))
   }
 })
 
@@ -56,14 +57,14 @@ function elementFor(url: string, key: string): HTMLAudioElement {
 function fadeElementVolume(el: HTMLAudioElement, to: number, fadeMs: number, onDone?: () => void): void {
   const existing = activeFades.get(el)
   if (existing) clearInterval(existing)
-  const from = el.volume
+  const from = getElementVolume(el)
   const stepMs = 40
   const steps = Math.max(1, Math.round(fadeMs / stepMs))
   let step = 0
   const timer = setInterval(() => {
     step++
     const t = Math.min(1, step / steps)
-    el.volume = from + (to - from) * t
+    setElementVolume(el, from + (to - from) * t)
     if (t >= 1) {
       clearInterval(timer)
       activeFades.delete(el)
@@ -78,7 +79,7 @@ export function setAmbientLayerLevel(groupId: string, layerId: string, url: stri
   const key = keyFor(groupId, layerId)
   const el = elementFor(url, key)
   levels.set(el, Math.min(1, Math.max(0, level)))
-  el.volume = Math.min(1, Math.max(0, level)) * getMix('music')
+  setElementVolume(el, Math.min(1, Math.max(0, level)) * getMix('music'))
   if (level > 0) {
     if (el.paused) void el.play().catch(() => {})
   } else {
@@ -96,7 +97,7 @@ export function fadeAmbientLayerLevel(groupId: string, layerId: string, url: str
   const el = elementFor(url, key)
   const target = Math.min(1, Math.max(0, level))
   if (target > 0 && el.paused) {
-    el.volume = 0
+    setElementVolume(el, 0)
     void el.play().catch(() => {})
   }
   levels.set(el, target)

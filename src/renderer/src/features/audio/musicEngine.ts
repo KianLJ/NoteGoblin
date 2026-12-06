@@ -2,6 +2,7 @@ import { MUSIC_LIBRARY, findTrack, type MusicTrack } from '../../data/musicLibra
 import { getMix, getStoredMusicVolume, onMixChange, setMusicVolume, getStoredMusicBroadcastEnabled } from './soundSettings'
 import { getCustomTracks, findCustomTrack, findCustomTrackGroupId } from './customMusicStore'
 import { switchAmbientMood } from './ambientEngine'
+import { getElementVolume, releaseElement, setElementVolume } from './elementVolume'
 
 /**
  * Goblin Bard's playback engine — a module-level singleton (same shape as
@@ -74,14 +75,14 @@ function tracksForGroup(groupId: string): MusicTrack[] {
 function fadeElementVolume(el: HTMLAudioElement, to: number, fadeMs: number, onDone?: () => void): void {
   const existing = activeFades.get(el)
   if (existing) clearInterval(existing)
-  const from = el.volume
+  const from = getElementVolume(el)
   const stepMs = 50
   const steps = Math.max(1, Math.round(fadeMs / stepMs))
   let step = 0
   const timer = setInterval(() => {
     step++
     const t = Math.min(1, step / steps)
-    el.volume = from + (to - from) * t
+    setElementVolume(el, from + (to - from) * t)
     if (t >= 1) {
       clearInterval(timer)
       activeFades.delete(el)
@@ -100,7 +101,7 @@ function crossfadeTo(url: string | null, fadeMs: number): void {
   if (url) {
     incoming = new Audio(url)
     incoming.loop = true
-    incoming.volume = 0
+    setElementVolume(incoming, 0)
     void incoming.play().catch(() => {
       /* autoplay blocked or similar — not worth surfacing */
     })
@@ -111,6 +112,7 @@ function crossfadeTo(url: string | null, fadeMs: number): void {
     fadeElementVolume(outgoing, 0, fadeMs, () => {
       outgoing.pause()
       outgoing.src = ''
+      releaseElement(outgoing)
     })
   }
   if (incoming) fadeElementVolume(incoming, targetVolume, fadeMs)
@@ -124,7 +126,7 @@ export function applyLiveVolume(volume: number): void {
     clearInterval(existing)
     activeFades.delete(currentAudio)
   }
-  currentAudio.volume = volume * getMix('music')
+  setElementVolume(currentAudio, volume * getMix('music'))
 }
 
 // Your own music volume (Settings → Sound) applies straight away to what's playing.
@@ -149,6 +151,7 @@ export function stopMusic(): void {
     activeFades.delete(currentAudio)
     currentAudio.pause()
     currentAudio.src = ''
+    releaseElement(currentAudio)
   }
   currentAudio = null
   currentTrackId = null

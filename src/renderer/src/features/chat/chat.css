@@ -4,8 +4,8 @@
   position: absolute;
   top: calc(100% + 8px);
   right: 0;
-  width: 340px;
-  height: 460px;
+  width: min(340px, calc(100vw - 24px));
+  height: min(460px, calc(100vh - 57px));
   z-index: 20;
   padding: 0;
   overflow: hidden;

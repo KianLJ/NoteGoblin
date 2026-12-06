@@ -10,7 +10,8 @@ import { RELAY_URL, RELAY_DIRECTORY_PATH } from './relayConfig'
 import { connectPresence, disconnectPresence, queryOnline } from '../src/main/relaySocket'
 import { getFriendHostingSessionId, getRelaySession, getRelayStatus, isFriendOnline, setRelaySession, type RelaySession } from '../src/main/relayState'
 import { leaveSession } from '../src/main/sessionClient'
-import { stopSessionHost } from '../src/main/sessionHost'
+import { broadcastMusic, broadcastMusicTrackData, stopSessionHost } from '../src/main/sessionHost'
+import { getHostedSession } from '../src/main/appState'
 import { setCurrentIdentity } from '../src/main/appState'
 import { getLocalDb } from '../src/server/db/localDb'
 import { PackLibraryRepo } from '../src/server/repositories/packRepo'
@@ -441,6 +442,61 @@ handle('characters:push-cloud', (character: unknown) => {
   upload(c)
 })
 
+// --- Your own music and sounds: in your account (the desktop keeps them there, audioSync.ts) ---------------------------
+// Played straight from it by play links, each good for a day (an <audio> element can't send your sign-in); the list
+// is read again before they run out. Adding, renaming and removing them is still the desktop's job.
+type AccountTrack = { id: string; groupId: string; title: string }
+let accountTracks = new Map<string, AccountTrack & { url: string }>()
+let relinkTimer: ReturnType<typeof setTimeout> | undefined
+
+async function audioFetch(path: string, init: RequestInit = {}): Promise<Response | null> {
+  const s = getRelaySession()
+  if (!s) return null
+  try {
+    return await fetch(`${RELAY_URL}/audio/${path}`, { ...init, headers: { authorization: `Bearer ${s.token}`, 'content-type': 'application/json' } })
+  } catch {
+    return null
+  }
+}
+
+handle('music:list-custom', async () => {
+  const res = await audioFetch('library')
+  if (!res?.ok) return {}
+  const lib = (await res.json().catch(() => null)) as { tracks?: AccountTrack[]; meta?: unknown } | null
+  const tracks = (lib?.tracks ?? []).filter((t) => typeof t?.id === 'string' && typeof t.groupId === 'string')
+  const linked = await audioFetch('links', { method: 'POST', body: JSON.stringify({ ids: tracks.map((t) => t.id) }) })
+  const links = linked?.ok ? ((await linked.json()) as Record<string, string>) : {}
+  accountTracks = new Map(tracks.filter((t) => links[t.id]).map((t) => [t.id, { ...t, title: String(t.title), url: `${RELAY_URL}${links[t.id]}` }]))
+  // Your moods and Sound Board categories, which the songs are sorted into.
+  if (lib?.meta) emit('music:library-meta', lib.meta)
+  clearTimeout(relinkTimer)
+  relinkTimer = setTimeout(() => emit('music:custom-changed'), 12 * 60 * 60 * 1000)
+  const byGroup: Record<string, { id: string; title: string; url: string }[]> = {}
+  for (const t of accountTracks.values()) (byGroup[t.groupId] ??= []).push({ id: t.id, title: t.title, url: t.url })
+  return byGroup
+})
+
+// One of your own songs, played to the table: its audio goes with it, as from the desktop (registerIpc.ts).
+handle('music:broadcast', async (trackId: unknown, fadeMs: unknown) => {
+  if (!getHostedSession()) return
+  const id = typeof trackId === 'string' ? trackId : null
+  const track = id ? accountTracks.get(id) : undefined
+  if (track) {
+    try {
+      const res = await fetch(track.url)
+      const bytes = res.ok ? new Uint8Array(await res.arrayBuffer()) : null
+      if (bytes && bytes.byteLength <= 30 * 1024 * 1024) {
+        let binary = ''
+        for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+        broadcastMusicTrackData(track.id, track.title, res.headers.get('content-type') ?? 'audio/mpeg', btoa(binary))
+      }
+    } catch {
+      /* the players just don't get this one */
+    }
+  }
+  broadcastMusic(id, Number(fadeMs) || 0)
+})
+
 // --- What a browser has instead of the desktop's files ---------------------------------
 
 handle('files:get-vault-path', () => null)
@@ -468,7 +524,6 @@ handle('snapshots:get', () => ok(null))
 handle('snapshots:save', () => undefined)
 handle('snapshots:remove', () => ok(undefined))
 handle('library:downloaded', () => [])
-handle('music:list-custom', () => ({}))
 handle('sfx-entity:list-custom', () => ({}))
 handle('music:library-meta', () => undefined)
 

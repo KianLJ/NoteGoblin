@@ -39,6 +39,7 @@ export default defineConfig({
     proxy: {
       '/parties': { target: process.env.NOTEGOBLIN_RELAY_URL ?? 'https://relay.notegoblin.uk', changeOrigin: true, ws: true },
       // The built-in music, ambience and Sound Board audio, streamed (relay/src/audio.ts).
+      '/audio': { target: process.env.NOTEGOBLIN_RELAY_URL ?? 'https://relay.notegoblin.uk', changeOrigin: true },
       '/library': { target: process.env.NOTEGOBLIN_RELAY_URL ?? 'https://relay.notegoblin.uk', changeOrigin: true }
     }
   },

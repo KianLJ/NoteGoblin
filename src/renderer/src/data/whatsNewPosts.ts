@@ -53,6 +53,25 @@ export interface WhatsNewPost {
 /** Newest first. Each version's post shows once you're running that version (it needs a CHANGELOG entry too). */
 export const WHATS_NEW_POSTS: WhatsNewPost[] = [
   {
+    version: '0.24.4',
+    title: 'Your music, on any screen',
+    intro: 'Your own music in the web app, and fixes for smaller screens.',
+    sections: [
+      {
+        heading: 'Your music and sounds in the web app',
+        body: 'Music and sound effects you added on the desktop now show up and play in the web app, in the same moods and Sound Board categories. When you play one of your songs to the table from the web, your players hear it too.'
+      },
+      {
+        heading: 'Fades on iPad and iPhone',
+        body: 'Songs now fade into each other on iPads and iPhones instead of cutting in at full volume, and the volume slider works there too.'
+      },
+      {
+        heading: 'Small screens',
+        body: 'The radial menu shrinks to fit on a phone held sideways, and the session planner and Messages stay on screen on small windows.'
+      }
+    ]
+  },
+  {
     version: '0.24.3',
     title: 'Sync, for real this time',
     intro: 'The fix that makes the last few releases’ syncing actually reach you.',
