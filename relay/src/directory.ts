@@ -485,6 +485,9 @@ export class Directory extends Server<Env> {
       sheet: body.sheet,
       derived: body.derived
     }
+    // A device that hadn't seen a newer save yet doesn't overwrite it.
+    const stored = await this.ctx.storage.get<StoredCharacter>(`character:${account.id}:${characterId}`)
+    if (stored && stored.updatedAt > character.updatedAt) return json({ ok: true, stale: true })
     await this.ctx.storage.put(`character:${account.id}:${characterId}`, character)
     return json({ ok: true })
   }

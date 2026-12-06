@@ -7,6 +7,16 @@ export interface ChangelogEntry {
 /** Newest first. Add a new entry here whenever package.json's version is bumped — VersionBadge/Changelog render straight from this list, so a future release just means a new entry at the top. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.24.1',
+    title: 'Everything where you left it',
+    highlights: [
+      'Session decks and the rest of a campaign now keep up between the web app and the desktop while both are open, and changes made on both are kept instead of one overwriting the other',
+      'Logging in on a new device brings your characters with it, and an older copy of a sheet no longer replaces a newer one',
+      'Opening Messages shows the whole conversation straight away, not just the newest message',
+      'Text inside boxes on iPads and phones stays the right size when you zoom the canvas, instead of spilling out'
+    ]
+  },
+  {
     version: '0.24.0',
     title: 'Your class features, ready to use',
     highlights: [

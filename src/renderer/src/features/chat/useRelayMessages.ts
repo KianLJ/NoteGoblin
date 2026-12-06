@@ -23,6 +23,9 @@ export function useRelayMessages(peerUserId: string | null, kind: 'friend' | 'wh
       setMessages([])
       return
     }
+    // Fetched each time the thread comes on screen, not just when it's picked: the last thread is restored at
+    // startup, before the relay is connected, and that first fetch comes back empty.
+    if (!visible) return
     let cancelled = false
     window.goblin.relay.messages.list(peerUserId, kind).then((result) => {
       if (cancelled) return
@@ -32,7 +35,7 @@ export function useRelayMessages(peerUserId: string | null, kind: 'friend' | 'wh
     return () => {
       cancelled = true
     }
-  }, [peerUserId, kind])
+  }, [peerUserId, kind, visible])
 
   // Looking at a thread clears whatever was unread in it — same "you looked, it's read" convention every other unread indicator in the app uses.
   useEffect(() => {

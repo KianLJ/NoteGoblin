@@ -65,4 +65,38 @@ describe('campaign extras sync', () => {
       { id: 'theirs', title: 'Made there' }
     ])
   })
+
+  it('merging another device’s notes adds theirs, keeps mine, and takes the newer of a note both changed', () => {
+    const note = (id: string, title: string, updatedAt: string) => ({
+      id,
+      campaign_id: campaignId,
+      author_user_id: DM,
+      title,
+      body_markdown: '',
+      visibility: 'dm',
+      folder_id: null,
+      editor_user_ids: '[]',
+      pinned: 0,
+      scene_deck_id: null,
+      created_at: '2026-06-01T00:00:00.000Z',
+      updated_at: updatedAt
+    })
+    const insert = db.prepare(
+      'INSERT INTO notes (id, campaign_id, author_user_id, title, body_markdown, visibility, editor_user_ids, pinned, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    )
+    insert.run('n-mine', campaignId, DM, 'Mine', '', 'dm', '[]', 0, '2026-06-01T00:00:00.000Z', '2026-06-05T00:00:00.000Z')
+    insert.run('n-both', campaignId, DM, 'Old', '', 'dm', '[]', 0, '2026-06-01T00:00:00.000Z', '2026-06-02T00:00:00.000Z')
+    svc.mergeCampaignNotes(
+      db,
+      campaignId,
+      [note('n-theirs', 'Theirs', '2026-06-03T00:00:00.000Z'), note('n-both', 'New', '2026-06-04T00:00:00.000Z'), note('n-mine', 'Stale', '2026-06-01T00:00:00.000Z')] as never,
+      []
+    )
+    const titles = db.prepare("SELECT id, title FROM notes WHERE campaign_id = ? AND id LIKE 'n-%' ORDER BY id").all(campaignId)
+    expect(titles).toEqual([
+      { id: 'n-both', title: 'New' },
+      { id: 'n-mine', title: 'Mine' },
+      { id: 'n-theirs', title: 'Theirs' }
+    ])
+  })
 })

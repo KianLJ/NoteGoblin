@@ -545,6 +545,42 @@ export function mergeCampaignExtras(db: DatabaseType, campaignId: string, extras
   })()
 }
 
+/** Brings in another device's notes and folders beside this one's: missing ones are added, and where both have one the newer wins. Nothing is removed. */
+export function mergeCampaignNotes(db: DatabaseType, campaignId: string, notes: NoteRow[], folders: FolderRow[]): void {
+  const noteRepo = makeNoteRepo(db)
+  const folderRepo = makeFolderRepo(db)
+  for (const folder of folders) {
+    const local = folderRepo.findById(folder.id)
+    if (local && (local.campaign_id !== campaignId || local.updated_at >= folder.updated_at)) continue
+    folderRepo.upsertWithId(folder.id, {
+      campaignId,
+      authorUserId: folder.author_user_id,
+      name: folder.name,
+      parentFolderId: folder.parent_folder_id,
+      visibility: folder.visibility,
+      createdAt: folder.created_at,
+      updatedAt: folder.updated_at
+    })
+  }
+  for (const note of notes) {
+    const local = noteRepo.findById(note.id)
+    if (local && (local.campaign_id !== campaignId || local.updated_at >= note.updated_at)) continue
+    noteRepo.upsertWithId(note.id, {
+      campaignId,
+      authorUserId: note.author_user_id,
+      title: note.title,
+      bodyMarkdown: note.body_markdown,
+      visibility: note.visibility,
+      folderId: note.folder_id,
+      editorUserIds: JSON.parse(note.editor_user_ids || '[]'),
+      pinned: !!note.pinned,
+      sceneDeckId: note.scene_deck_id,
+      createdAt: note.created_at,
+      updatedAt: note.updated_at
+    })
+  }
+}
+
 /**
  * Reconciles local notes/folders for a campaign to exactly match a pulled
  * snapshot: upserts everything present remotely (preserving ids and

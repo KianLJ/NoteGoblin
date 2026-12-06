@@ -112,6 +112,15 @@ export function setCloudCharacter(token: string, character: CloudCharacter): Pro
   return call(`/characters/${encodeURIComponent(character.id)}`, 'POST', token, character)
 }
 
+/** Your sheets kept in your account, newest first (no sheet bodies: get each with getCloudCharacter). */
+export function listCloudCharacters(token: string): Promise<ClientResult<Array<{ id: string; name: string; updatedAt: string }>>> {
+  return call('/characters', 'GET', token)
+}
+
+export function getCloudCharacter(token: string, characterId: string): Promise<ClientResult<CloudCharacter>> {
+  return call(`/characters/${encodeURIComponent(characterId)}`, 'GET', token)
+}
+
 export function removeCloudCharacter(token: string, characterId: string): Promise<ClientResult<{ ok: true }>> {
   return call(`/characters-delete/${encodeURIComponent(characterId)}`, 'POST', token, {})
 }

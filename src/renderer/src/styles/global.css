@@ -14,6 +14,13 @@ body,
   overflow: hidden;
 }
 
+/* iPad/phone browsers enlarge "small" text on their own, and the canvas's zoom makes a zoomed-out box's text look
+   small, so its text grew and overflowed the box. Text stays the size the app sets. */
+html {
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
 body {
   margin: 0;
   background: var(--bg-canvas);

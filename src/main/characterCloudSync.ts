@@ -2,6 +2,9 @@ import type { CloudCharacter } from '@shared/cloudCharacter'
 import * as relayClient from '@server/relay/relayClient'
 import { getCurrentIdentity } from './appState'
 import { getRelaySession, onRelaySessionStarted } from './relayState'
+import type { RelaySession } from './relayState'
+import type { CharacterRepo } from '@server/repositories/characterRepo'
+import type { CharacterSheetData } from '@shared/dnd5e'
 
 /**
  * Keeps the relay's copy of this identity's character sheets current, for
@@ -62,6 +65,50 @@ export function queueCloudCharacterRemoval(characterId: string): void {
   const identity = getCurrentIdentity()
   if (!identity) return
   schedule(characterId, { identityId: identity.id, kind: 'delete' })
+}
+
+function relaySessionWithin(ms: number): Promise<RelaySession | null> {
+  const now = getRelaySession()
+  if (now) return Promise.resolve(now)
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => {
+      stop()
+      resolve(null)
+    }, ms)
+    const stop = onRelaySessionStarted((session) => {
+      clearTimeout(timer)
+      stop()
+      resolve(session)
+    })
+  })
+}
+
+/**
+ * Brings your sheets made or changed on another device (the web app, another computer) into this one: any your
+ * account has that's missing here or newer than the copy here. Waits a few seconds for the relay at startup, since
+ * the sheets list is asked for right away. A sheet with a change of its own still on its way up is left alone.
+ * shortcut: a sheet deleted here while offline comes back from the account after a restart; add a deleted list if it bites.
+ */
+export async function pullCloudCharacters(repo: CharacterRepo, identityId: string): Promise<void> {
+  const session = await relaySessionWithin(4000)
+  if (!session || getCurrentIdentity()?.id !== identityId) return
+  const list = await relayClient.listCloudCharacters(session.token)
+  if (!list.ok) return
+  const local = new Map(repo.listByOwner(identityId).map((c) => [c.id, c.updated_at]))
+  for (const entry of list.data) {
+    if (pending.has(entry.id)) continue
+    const here = local.get(entry.id)
+    if (here !== undefined && here >= entry.updatedAt) continue
+    const full = await relayClient.getCloudCharacter(session.token, entry.id)
+    if (!full.ok || !full.data?.sheet) continue
+    const { id: _id, name: _name, createdAt, updatedAt: _updatedAt, ...sheet } = full.data.sheet
+    repo.saveFromCloud(entry.id, identityId, {
+      name: full.data.name,
+      sheet: sheet as CharacterSheetData,
+      createdAt: createdAt ?? full.data.updatedAt,
+      updatedAt: full.data.updatedAt
+    })
+  }
 }
 
 onRelaySessionStarted(() => {

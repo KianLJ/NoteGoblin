@@ -75,6 +75,22 @@ export class CharacterRepo {
     return this.findById(id)
   }
 
+  /** Saves a sheet from your account at its own id and times (one made or changed on another device). Never takes over someone else's character with the same id. */
+  saveFromCloud(
+    id: string,
+    ownerIdentityId: string,
+    input: { name: string; sheet: CharacterSheetData; createdAt: string; updatedAt: string }
+  ): void {
+    const sheet = normalizeWithOwnPacks({ ...emptyCharacterSheet(), ...input.sheet }, this.packs?.() ?? [srdPack()])
+    this.db
+      .prepare(
+        `INSERT INTO characters (id, owner_identity_id, name, sheet_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET name = excluded.name, sheet_json = excluded.sheet_json, updated_at = excluded.updated_at
+         WHERE characters.owner_identity_id = excluded.owner_identity_id`
+      )
+      .run(id, ownerIdentityId, input.name, JSON.stringify(sheet), input.createdAt, input.updatedAt)
+  }
+
   remove(id: string, ownerIdentityId: string): boolean {
     const existing = this.findById(id)
     if (!existing || existing.owner_identity_id !== ownerIdentityId) return false

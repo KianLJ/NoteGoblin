@@ -22,25 +22,24 @@ function deletedCampaigns(): Set<string> {
   }
 }
 
-// Campaigns this device has swapped extras (battle maps, session decks...) with the account for. Until then a copy
-// at the same version may still hold different extras (two devices that both had the campaign before extras
-// synced), so the first exchange merges them instead of trusting the version.
-function extrasSyncedPath(): string {
-  return join(app.getPath('userData'), 'extras-synced-campaigns.json')
+// Per campaign, the account copy's version this device last matched (pushed or pulled whole). A copy at any other
+// version changed elsewhere since, and a campaign missing here (never synced from this device, or synced by a build
+// before this was kept) may hold different things on each side: both get merged rather than one side winning.
+function syncBasesPath(): string {
+  return join(app.getPath('userData'), 'campaign-sync-bases.json')
 }
-function extrasSynced(): Set<string> {
+function syncBases(): Record<string, string> {
   try {
-    return new Set(existsSync(extrasSyncedPath()) ? (JSON.parse(readFileSync(extrasSyncedPath(), 'utf-8')) as string[]) : [])
+    return existsSync(syncBasesPath()) ? (JSON.parse(readFileSync(syncBasesPath(), 'utf-8')) as Record<string, string>) : {}
   } catch {
-    return new Set()
+    return {}
   }
 }
-function markExtrasSynced(campaignId: string): void {
-  const all = extrasSynced()
-  if (all.has(campaignId)) return
-  all.add(campaignId)
+function setSyncBase(campaignId: string, version: string): void {
+  const all = syncBases()
+  all[campaignId] = version
   try {
-    writeFileSync(extrasSyncedPath(), JSON.stringify([...all]), 'utf-8')
+    writeFileSync(syncBasesPath(), JSON.stringify(all), 'utf-8')
   } catch {
     /* merged again next time: harmless */
   }
@@ -79,7 +78,7 @@ export function schedulePushCampaign(db: DatabaseType, campaignId: string, userI
   )
 }
 
-/** Fire-and-forget, soft-fails with no relay session. Never pushes before this campaign has ever had `touchCampaignContentVersion` called for it (a campaign with no content_version yet has nothing meaningful to compare or sync) and never pushes over a remote copy that's already at least as new. */
+/** Fire-and-forget, soft-fails with no relay session. Never pushes before this campaign has ever had `touchCampaignContentVersion` called for it (a campaign with no content_version yet has nothing meaningful to compare or sync). When the account's copy changed on another device since this one last matched it, that copy is merged in first rather than overwritten. */
 export async function pushCampaignIfNewer(db: DatabaseType, campaignId: string, userId: string): Promise<void> {
   const session = getRelaySession()
   if (!session) return
@@ -89,33 +88,36 @@ export async function pushCampaignIfNewer(db: DatabaseType, campaignId: string, 
   const localVersion = exported.data.campaignJson.contentVersion
   if (!localVersion) return
 
-  // The account's list says how new each synced copy is without downloading any of them. A copy from before the
-  // rest of the campaign synced (no extras) is pushed again even at the same version, so it gains them.
   const list = await relayClient.listCampaignSnapshots(session.token)
   if (!list.ok) return
   const remote = list.data.find((c) => c.campaignId === campaignId)
-  let version = localVersion
-  if (!extrasSynced().has(campaignId)) {
-    // First exchange: take in what the account has, then push the merged copy as the newest.
-    if (remote?.hasExtras) {
-      const full = await relayClient.getCampaignSnapshot(session.token, campaignId)
-      if (!full.ok) return
-      campaignService.mergeCampaignExtras(db, campaignId, full.data.extras)
-    }
-    version = new Date().toISOString()
-    db.prepare('UPDATE campaigns SET content_version = ? WHERE id = ?').run(version, campaignId)
-    seenVersions.set(campaignId, version)
-  } else if (remote && remote.updatedAt >= localVersion && remote.hasExtras) return
+  const base = syncBases()[campaignId]
+  const remoteMoved = !!remote && remote.updatedAt !== base
+  // Nothing new here and the account's copy is the one this device last matched (with its extras): nothing to send.
+  if (!remoteMoved && remote?.hasExtras && localVersion === base) return
+  if (remote && (remoteMoved || base === undefined)) {
+    // Changed on another device too: keep what it added before sending this device's changes over it.
+    const full = await relayClient.getCampaignSnapshot(session.token, campaignId)
+    if (!full.ok) return
+    campaignService.mergeCampaignNotes(db, campaignId, full.data.notes.filter(isNoteRow), full.data.folders.filter(isFolderRow))
+    campaignService.mergeCampaignExtras(db, campaignId, full.data.extras)
+  }
+  // Always past the account's copy, so other devices see it as newer whatever their clocks say.
+  const version = new Date(Math.max(Date.now(), remote ? Date.parse(remote.updatedAt) + 1 : 0)).toISOString()
+  db.prepare('UPDATE campaigns SET content_version = ? WHERE id = ?').run(version, campaignId)
+  seenVersions.set(campaignId, version)
 
+  const merged = campaignService.exportCampaignSnapshot(db, campaignId, userId)
+  if (!merged.ok) return
   const pushed = await relayClient.setCampaignSnapshot(session.token, campaignId, {
-    name: exported.data.campaignJson.name,
+    name: merged.data.campaignJson.name,
     updatedAt: version,
-    campaignJson: exported.data.campaignJson,
-    notes: exported.data.notes,
-    folders: exported.data.folders,
+    campaignJson: merged.data.campaignJson,
+    notes: merged.data.notes,
+    folders: merged.data.folders,
     extras: campaignService.exportCampaignExtras(db, campaignId)
   })
-  if (pushed.ok) markExtrasSynced(campaignId)
+  if (pushed.ok) setSyncBase(campaignId, version)
 }
 
 /**
@@ -124,7 +126,8 @@ export async function pushCampaignIfNewer(db: DatabaseType, campaignId: string, 
  * could schedule a push. The first look covers every campaign, so one that's never synced its extras gets them.
  */
 const seenVersions = new Map<string, string>()
-export function startCampaignPushSweep(me: () => { db: DatabaseType; userId: string } | null): void {
+export function startCampaignPushSweep(me: () => { db: DatabaseType; userId: string } | null, window: BrowserWindow): void {
+  let ticks = 0
   const sweep = (): void => {
     const current = getRelaySession() ? me() : null
     if (!current) return
@@ -136,8 +139,26 @@ export function startCampaignPushSweep(me: () => { db: DatabaseType; userId: str
       seenVersions.set(row.id, row.content_version)
       schedulePushCampaign(current.db, row.id, current.userId)
     }
+    // Every 30 seconds, take in what your other devices changed, so a campaign left open here doesn't fall behind.
+    if (++ticks % 6 === 0) void pullAllChanged(current.db, current.userId, window)
   }
   setInterval(sweep, 5000)
+}
+
+async function pullAllChanged(db: DatabaseType, userId: string, window: BrowserWindow): Promise<void> {
+  const session = getRelaySession()
+  if (!session) return
+  const list = await relayClient.listCampaignSnapshots(session.token)
+  if (!list.ok) return
+  const bases = syncBases()
+  const mine = new Set(
+    (db.prepare('SELECT id FROM campaigns WHERE dm_user_id = ?').all(userId) as Array<{ id: string }>).map((r) => r.id)
+  )
+  for (const summary of list.data) {
+    if (mine.has(summary.campaignId) && summary.updatedAt !== bases[summary.campaignId]) {
+      await pullCampaignIfNewer(db, summary.campaignId, userId, window)
+    }
+  }
 }
 
 function isNoteRow(value: unknown): value is NoteRow {
@@ -165,29 +186,36 @@ export async function pullCampaignIfNewer(
   if (!session) return
 
   const exported = campaignService.exportCampaignSnapshot(db, campaignId, userId)
-  const localVersion = (exported.ok && exported.data.campaignJson.contentVersion) || ''
-  // Only downloads the copy (which can be megabytes of map pictures) once the list says it's newer.
+  if (!exported.ok) return
+  const localVersion = exported.data.campaignJson.contentVersion ?? ''
+  const base = syncBases()[campaignId]
+  // Only downloads the copy (which can be megabytes of map pictures) once the list says it changed elsewhere.
   const list = await relayClient.listCampaignSnapshots(session.token)
   const summary = list.ok ? list.data.find((c) => c.campaignId === campaignId) : undefined
-  if (!summary || summary.updatedAt <= localVersion) return
+  if (!summary || summary.updatedAt === base || (base === undefined && summary.updatedAt <= localVersion)) return
 
   const remote = await relayClient.getCampaignSnapshot(session.token, campaignId)
-  if (!remote.ok || remote.data.updatedAt <= localVersion) return
-
+  if (!remote.ok) return
   const notes = remote.data.notes.filter(isNoteRow)
   const folders = remote.data.folders.filter(isFolderRow)
-  // Before this device's first exchange its own extras are merged with the account's, not replaced (see
-  // pushCampaignIfNewer, which then pushes the merged copy).
-  const firstExchange = !extrasSynced().has(campaignId)
-  const result = campaignService.importCampaignSnapshot(db, campaignId, userId, {
-    notes,
-    folders,
-    contentVersion: remote.data.updatedAt,
-    extras: firstExchange ? undefined : remote.data.extras
-  })
-  if (firstExchange) campaignService.mergeCampaignExtras(db, campaignId, remote.data.extras)
-  else seenVersions.set(campaignId, remote.data.updatedAt)
-  if (result.ok && !window.isDestroyed()) {
+
+  if (base === undefined || localVersion !== base) {
+    // Changed here too (or never matched): keep both sides, then send the merged copy back.
+    campaignService.mergeCampaignNotes(db, campaignId, notes, folders)
+    campaignService.mergeCampaignExtras(db, campaignId, remote.data.extras)
+    schedulePushCampaign(db, campaignId, userId)
+  } else {
+    const result = campaignService.importCampaignSnapshot(db, campaignId, userId, {
+      notes,
+      folders,
+      contentVersion: remote.data.updatedAt,
+      extras: remote.data.extras
+    })
+    if (!result.ok) return
+    seenVersions.set(campaignId, remote.data.updatedAt)
+    setSyncBase(campaignId, remote.data.updatedAt)
+  }
+  if (!window.isDestroyed()) {
     window.webContents.send('ws:campaign-changed', { sessionId: '', campaignId })
     window.webContents.send('campaign:synced', campaignId)
   }
@@ -248,7 +276,7 @@ export async function discoverAndSyncCampaigns(db: DatabaseType, userId: string,
       extras: remote.data.extras
     })
     seenVersions.set(created.id, remote.data.updatedAt)
-    if (imported.ok && remote.data.extras) markExtrasSynced(created.id)
+    if (imported.ok && remote.data.extras) setSyncBase(created.id, remote.data.updatedAt)
     if (imported.ok && !window.isDestroyed()) {
       window.webContents.send('ws:campaign-changed', { sessionId: '', campaignId: created.id })
       window.webContents.send('campaign:synced', created.id)

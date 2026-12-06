@@ -19,7 +19,7 @@ import { CampaignPackRepo, PackLibraryRepo } from '@server/repositories/packRepo
 import { emptyCharacterSheet, type CharacterSheetData } from '@shared/dnd5e'
 import { syncRelayAccount, changeRelayPassword, clearRelaySession, pullAndSendPrefs } from './relaySync'
 import { pullCampaignIfNewer, schedulePushCampaign, discoverAndSyncCampaigns, forgetCampaign, startCampaignPushSweep } from './campaignContentSync'
-import { queueCloudCharacter, queueCloudCharacterRemoval } from './characterCloudSync'
+import { queueCloudCharacter, queueCloudCharacterRemoval, pullCloudCharacters } from './characterCloudSync'
 import { initPackCloudSync, queueCloudPack, queueCloudPackRemoval } from './packCloudSync'
 import type { CloudCharacter } from '@shared/cloudCharacter'
 import * as relayClient from '@server/relay/relayClient'
@@ -616,7 +616,7 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
     if (!getCurrentIdentity()) return null
     const me = ensureMyHostUser()
     return 'error' in me ? null : me
-  })
+  }, mainWindow)
 
   /**
    * Runs a campaignService call on the DM's own local (non-relay) path and
@@ -1730,9 +1730,11 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
     }
   }
 
-  ipcMain.handle('characters:list', (): ApiResult<CharacterSheet[]> => {
+  ipcMain.handle('characters:list', async (): Promise<ApiResult<CharacterSheet[]>> => {
     const identity = getCurrentIdentity()
     if (!identity) return { ok: false, error: 'Log in first.' }
+    // Sheets from your other devices first, so a new device starts with them and an older copy here never goes up over a newer one.
+    await pullCloudCharacters(characterRepo, identity.id)
     return { ok: true, data: characterRepo.listByOwner(identity.id).map(toCharacterSheet) }
   })
 

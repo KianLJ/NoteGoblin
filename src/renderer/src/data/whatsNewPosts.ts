@@ -53,6 +53,25 @@ export interface WhatsNewPost {
 /** Newest first. Each version's post shows once you're running that version (it needs a CHANGELOG entry too). */
 export const WHATS_NEW_POSTS: WhatsNewPost[] = [
   {
+    version: '0.24.1',
+    title: 'Everything where you left it',
+    intro: 'Fixes for keeping your devices in step, and for tablets.',
+    sections: [
+      {
+        heading: 'Both devices, both open',
+        body: 'With a campaign open on the web app and the desktop at once, each now picks up what the other changed within half a minute. If you changed things on both, both sets of changes are kept.'
+      },
+      {
+        heading: 'Your characters follow you',
+        body: 'Log in on a new computer and your characters are there. A device that hadn’t caught up can no longer save an older copy of a sheet over a newer one.'
+      },
+      {
+        heading: 'Messages and tablets',
+        body: 'Messages shows the whole conversation as soon as you open it. On iPads and phones, text in boxes no longer grows and spills out when you zoom the canvas.'
+      }
+    ]
+  },
+  {
     version: '0.24.0',
     title: 'Your class features, ready to use',
     intro: 'Thanks to a player who mapped out everything that was missing, far more of your character’s features now work from the sheet.',
