@@ -1,5 +1,10 @@
 import { ClassicSidebar } from './ClassicSidebar'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { HandoutViewer } from '../player/HandoutViewer'
+import { QuestAnnouncer } from '../player/QuestAnnouncer'
+import { QuestRewardNotice } from '../player/QuestRewardNotice'
+import { addCoins } from '@shared/quests'
+import { openClassicTool } from './ClassicToolButtons'
 import { PlayerSidebar } from '../player/PlayerSidebar'
 import { PartySidebar } from './PartySidebar'
 import { CharacterSheetEditor } from '../player/CharacterSheetEditor'
@@ -76,6 +81,8 @@ export function ClassicPlayerWorkspaceBody({
   // silent guess. Still fully optional — closing it leaves that default in
   // place, and the switcher in the corner can change it anytime after.
   const [characterPromptOpen, setCharacterPromptOpen] = useState(false)
+  // Titles of the notes you have, so a handout's links show as links.
+  const knownTitles = useMemo(() => new Set((notes ?? []).map((n) => n.title.toLowerCase())), [notes])
   const prevSessionIdRef = useRef<string | null>(null)
   useEffect(() => {
     if (sessionId && sessionId !== prevSessionIdRef.current && characters && characters.length > 1) {
@@ -124,6 +131,17 @@ export function ClassicPlayerWorkspaceBody({
 
   return (
     <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
+      <HandoutViewer knownTitles={knownTitles} />
+      <QuestAnnouncer sessionId={sessionId} campaignId={!isOffline ? (activeCampaign?.id ?? null) : null} onOpenQuests={() => openClassicTool('quests')} />
+      <QuestRewardNotice
+        character={lastActiveCharacter}
+        onApply={(c, reward) =>
+          void saveCharacter(c.id, {
+            experiencePoints: (c.experiencePoints ?? 0) + reward.xp,
+            ...addCoins(c, reward.coins)
+          })
+        }
+      />
       <Modal open={characterPromptOpen && !!characters} onClose={() => setCharacterPromptOpen(false)} width={400}>
         <h2 style={{ margin: '0 0 4px', fontFamily: 'var(--font-display)', fontSize: 18 }}>Which character?</h2>
         <p style={{ margin: '0 0 var(--space-3)', fontSize: 13, color: 'var(--text-muted)' }}>

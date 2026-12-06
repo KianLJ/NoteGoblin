@@ -7,6 +7,15 @@ export interface ChangelogEntry {
 /** Newest first. Add a new entry here whenever package.json's version is bumped — VersionBadge/Changelog render straight from this list, so a future release just means a new entry at the top. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.24.5',
+    title: 'Classic, caught up',
+    highlights: [
+      'The classic layout now has Quests, Reputation, the World Map, the Session Timer and the Browser, from buttons in the top bar',
+      'Players on the classic layout get handouts, new quest notices and quest rewards too',
+      'Classic layout can be switched on for DM mode and player mode separately'
+    ]
+  },
+  {
     version: '0.24.4',
     title: 'Your music, on any screen',
     highlights: [

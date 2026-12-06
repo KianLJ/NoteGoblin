@@ -170,7 +170,8 @@ function SettingsWindow({ initialSection, onClose }: { initialSection: SettingsS
   const [fontId, setFontIdState] = useState<string>(() => getStoredFontId())
   const [fontScale, setFontScaleState] = useState<number>(() => getStoredFontScale())
   const [systemFonts, setSystemFonts] = useState<string[] | null>(null)
-  const classicLayout = useClassicLayout()
+  const classicDm = useClassicLayout('dm')
+  const classicPlayer = useClassicLayout('player')
   const goblinOn = useGoblinOn()
   const [sfxEnabled, setSfxEnabledState] = useState<boolean>(() => getStoredSfxEnabled())
   const [uiClicks, setUiClicks] = useState<boolean>(() => getStoredUiClicksEnabled())
@@ -494,10 +495,17 @@ function SettingsWindow({ initialSection, onClose }: { initialSection: SettingsS
                 </div>
                 <label className="st-row st-row--click">
                   <span className="st-row-text">
-                    <strong>Classic layout</strong>
-                    <small>The DM and player screens with sidebars and tabs, as before the canvas.</small>
+                    <strong>Classic layout as DM</strong>
+                    <small>The DM screen with sidebars and tabs, as before the canvas.</small>
                   </span>
-                  <Switch checked={classicLayout} onChange={setClassicLayout} label="Classic layout" />
+                  <Switch checked={classicDm} onChange={(on) => setClassicLayout('dm', on)} label="Classic layout as DM" />
+                </label>
+                <label className="st-row st-row--click">
+                  <span className="st-row-text">
+                    <strong>Classic layout as player</strong>
+                    <small>The player screen with sidebars and tabs, as before the canvas.</small>
+                  </span>
+                  <Switch checked={classicPlayer} onChange={(on) => setClassicLayout('player', on)} label="Classic layout as player" />
                 </label>
                 <label className="st-row st-row--click">
                   <span className="st-row-text">

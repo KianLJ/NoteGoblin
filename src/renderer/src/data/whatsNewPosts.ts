@@ -53,6 +53,21 @@ export interface WhatsNewPost {
 /** Newest first. Each version's post shows once you're running that version (it needs a CHANGELOG entry too). */
 export const WHATS_NEW_POSTS: WhatsNewPost[] = [
   {
+    version: '0.24.5',
+    title: 'Classic, caught up',
+    intro: 'The classic layout gets the tools the canvas has had to itself.',
+    sections: [
+      {
+        heading: 'New tools in the classic layout',
+        body: 'Quests, Reputation, the World Map, the Session Timer and the Browser now open from buttons in the top bar of the classic layout. As a player you also get the DM’s handouts, new quest notices and quest rewards there.'
+      },
+      {
+        heading: 'Classic for DM, player, or both',
+        body: 'Settings → Appearance has a classic layout switch for DM mode and another for player mode, so you can run your table on the canvas and play on the classic screen, or the other way round.'
+      }
+    ]
+  },
+  {
     version: '0.24.4',
     title: 'Your music, on any screen',
     intro: 'Your own music in the web app, and fixes for smaller screens.',

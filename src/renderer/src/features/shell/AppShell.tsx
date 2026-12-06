@@ -4,7 +4,7 @@ import { UndoToast } from '../../ui/UndoToast'
 import { ShortcutSheet } from '../../ui/ShortcutSheet'
 import { GoblinLoader } from '../../ui/GoblinLoader'
 import { setBrowserAccount } from '../browser/browserAccount'
-import { Suspense, lazy, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { ModeToggle, type Mode } from './ModeToggle'
 import { isWebApp } from '../../platform'
@@ -60,6 +60,12 @@ import { useBattleMapSync } from '../combat/useBattleMapSync'
 import { useCombatSheetSync } from '../combat/useCombatSheetSync'
 import { useEncounter } from '../combat/encounterStore'
 import { useTestPlayerSheets } from '../combat/useTestPlayerSheets'
+import { ClassicToolButtons, openClassicTool, type ClassicToolKind } from '../classic/ClassicToolButtons'
+import { QuestLog } from '../campaigns/QuestLog'
+import { ReputationTracker } from '../campaigns/ReputationTracker'
+import { WorldMap } from '../campaigns/WorldMap'
+import { TimerPanel } from '../canvas/SessionTimer'
+import { addCoins, takeCoins } from '@shared/quests'
 const Workshop = lazy(() => import('../workshop/Workshop').then((m) => ({ default: m.Workshop })))
 
 // Discord presence line shown while the app is open but not actively DMing
@@ -393,7 +399,7 @@ export function AppShell({ displayName }: AppShellProps): JSX.Element {
   const playerSessionId = joinedSession?.sessionId ?? null
   const [packsOpen, setPacksOpen] = useState(false)
   // The classic layout (Settings → Appearance): the old sidebar screens, with the Codex and What's New as pop-ups.
-  const classic = useClassicLayout()
+  const classic = useClassicLayout(mode)
   const dmTabs = useClassicDmTabs(workspace)
   const [bestiaryOpen, setBestiaryOpen] = useState(false)
   const [whatsNewOpen, setWhatsNewOpen] = useState(false)
@@ -433,6 +439,64 @@ export function AppShell({ displayName }: AppShellProps): JSX.Element {
           soundboard: { full: <SoundBoardPanel sessionId={hostedSessionId} />, mini: <SoundBoardMini sessionId={hostedSessionId} /> }
         }
       : {})
+  }
+
+  // The classic screens have no box for these, so they open from header buttons (ClassicToolButtons).
+  function classicTools(): Partial<Record<ClassicToolKind, ReactNode>> {
+    if (mode === 'dm') {
+      const notes = workspace.notes ?? []
+      const campaignId = activeCampaign?.id ?? null
+      const noteTitles = notes.map((n) => n.title).filter(Boolean)
+      const onOpenNote = (title: string): void => {
+        const found = notes.find((n) => n.title.trim().toLowerCase() === title.toLowerCase())
+        if (!found) return
+        dmTabs.selectMonsterTab(null)
+        dmTabs.setViewedPlayerUserId(null)
+        workspace.openNote(found.id)
+      }
+      return {
+        quests: <QuestLog sessionId={null} campaignId={campaignId} readOnly={false} noteTitles={noteTitles} onOpenNote={onOpenNote} />,
+        reputation: <ReputationTracker sessionId={null} campaignId={campaignId} readOnly={false} noteTitles={noteTitles} onOpenNote={onOpenNote} />,
+        worldmap: <WorldMap sessionId={null} campaignId={campaignId} readOnly={false} noteTitles={noteTitles} onOpenNote={onOpenNote} onOpenTool={openClassicTool} />,
+        timer: <TimerPanel />,
+        browser: <BrowserPanel />
+      }
+    }
+    const pw = playerWorkspace
+    const notes = pw.notes ?? []
+    const campaignId = !pw.isOffline ? (pw.activeCampaign?.id ?? null) : null
+    const onOpenNote = (title: string): void => {
+      const found = notes.find((n) => n.title.trim().toLowerCase() === title.toLowerCase())
+      if (found) pw.openTab({ kind: 'note', id: found.id })
+    }
+    const character = pw.lastActiveCharacter
+    return {
+      quests: (
+        <QuestLog
+          sessionId={playerSessionId}
+          campaignId={campaignId}
+          readOnly
+          onOpenNote={onOpenNote}
+          // Coins out of the stash go to the character you're playing, and coins put in come out of their purse.
+          purse={
+            character
+              ? {
+                  name: character.name || 'your character',
+                  give: (coin, n) => void pw.saveCharacter(character.id, addCoins(character, { [coin]: n })),
+                  take: (coin, n) => {
+                    const left = takeCoins(character, coin, n)
+                    if (left) void pw.saveCharacter(character.id, left)
+                    return !!left
+                  }
+                }
+              : undefined
+          }
+        />
+      ),
+      reputation: <ReputationTracker sessionId={playerSessionId} campaignId={campaignId} readOnly onOpenNote={onOpenNote} />,
+      worldmap: <WorldMap sessionId={playerSessionId} campaignId={campaignId} readOnly onOpenNote={onOpenNote} onOpenTool={openClassicTool} />,
+      browser: <BrowserPanel />
+    }
   }
 
   return (
@@ -526,6 +590,7 @@ export function AppShell({ displayName }: AppShellProps): JSX.Element {
           <button type="button" className="gb-topbtn" title="Content Packs" aria-label="Content Packs" onClick={() => setPacksOpen(true)}>
             <PacksIcon />
           </button>
+          {classic && !workshopOpen && !combatShown && <ClassicToolButtons key={mode} tools={classicTools()} />}
           {classic && mode === 'dm' && (
             <>
               <HeaderPopover
