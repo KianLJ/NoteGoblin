@@ -53,6 +53,17 @@ export interface WhatsNewPost {
 /** Newest first. Each version's post shows once you're running that version (it needs a CHANGELOG entry too). */
 export const WHATS_NEW_POSTS: WhatsNewPost[] = [
   {
+    version: '0.24.3',
+    title: 'Sync, for real this time',
+    intro: 'The fix that makes the last few releases’ syncing actually reach you.',
+    sections: [
+      {
+        heading: 'Your campaigns, on every device',
+        body: 'Each device keeps its own name for you, and the web app was turning away campaigns written under your desktop’s. It now recognises you either way, so notes, session decks, battle maps and the rest go back and forth between the desktop and the web app.'
+      }
+    ]
+  },
+  {
     version: '0.24.2',
     title: 'Tidy across devices',
     intro: 'More fixes for using NoteGoblin on more than one device.',

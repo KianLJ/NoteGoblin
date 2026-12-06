@@ -7,6 +7,7 @@ import { getRelaySession } from './relayState'
 import * as campaignService from '@server/services/campaignService'
 import type { NoteRow } from '@server/repositories/noteRepo'
 import type { FolderRow } from '@server/repositories/folderRepo'
+import { UserRepo } from '@server/repositories/userRepo'
 
 // Campaigns deleted on this computer: never brought back from a synced copy, even one the relay still holds (an
 // older relay without the delete, or one that was offline when the campaign was deleted).
@@ -94,7 +95,7 @@ export function schedulePushCampaign(db: DatabaseType, campaignId: string, userI
     campaignId,
     setTimeout(() => {
       pushTimers.delete(campaignId)
-      void pushCampaignIfNewer(db, campaignId, userId)
+      pushCampaignIfNewer(db, campaignId, userId).catch((err) => console.error(`[NoteGoblin] Couldn't sync campaign ${campaignId}:`, err))
     }, 1000)
   )
 }
@@ -120,7 +121,8 @@ export async function pushCampaignIfNewer(db: DatabaseType, campaignId: string, 
     // Changed on another device too: keep what it added before sending this device's changes over it.
     const full = await relayClient.getCampaignSnapshot(session.token, campaignId)
     if (!full.ok) return
-    campaignService.mergeCampaignNotes(db, campaignId, full.data.notes.filter(isNoteRow), full.data.folders.filter(isFolderRow))
+    const rows = localRows(db, userId, full.data)
+    campaignService.mergeCampaignNotes(db, campaignId, rows.notes, rows.folders)
     campaignService.mergeCampaignExtras(db, campaignId, full.data.extras)
   }
   // Always past the account's copy, so other devices see it as newer whatever their clocks say.
@@ -182,9 +184,35 @@ async function pullAllChanged(db: DatabaseType, userId: string, window: BrowserW
   const mine = new Set(campaignService.listDmCampaignVersions(db, userId).map((r) => r.id))
   for (const summary of list.data) {
     if (mine.has(summary.campaignId) && summary.updatedAt !== bases[summary.campaignId]) {
-      await pullCampaignIfNewer(db, summary.campaignId, userId, window)
+      await pullCampaignIfNewer(db, summary.campaignId, userId, window).catch((err) =>
+        console.error(`[NoteGoblin] Couldn't take in campaign ${summary.campaignId}:`, err)
+      )
     }
   }
+}
+
+/**
+ * Another device's notes and folders as this one's: each device knows you by its own user id, so whatever the other
+ * device's DM wrote becomes yours here, and any other author (a player) gets a user row, which the database insists on.
+ * Folders come parents first, for the same reason.
+ */
+function localRows(
+  db: DatabaseType,
+  userId: string,
+  data: { campaignJson: unknown; notes: unknown[]; folders: unknown[] }
+): { notes: NoteRow[]; folders: FolderRow[] } {
+  const remoteDm = (data.campaignJson as { dmUserId?: unknown } | null)?.dmUserId
+  const users = new UserRepo(db)
+  const own = <T extends { author_user_id: string }>(row: T): T => {
+    if (!row.author_user_id || row.author_user_id === remoteDm) return { ...row, author_user_id: userId }
+    if (row.author_user_id !== userId) users.ensureWithId(row.author_user_id, `Player ${row.author_user_id.slice(0, 4)}`)
+    return row
+  }
+  const folders = data.folders.filter(isFolderRow).map(own)
+  const byId = new Map(folders.map((f) => [f.id, f]))
+  const depth = (f: FolderRow, seen = 0): number => (f.parent_folder_id && byId.has(f.parent_folder_id) && seen < 50 ? 1 + depth(byId.get(f.parent_folder_id)!, seen + 1) : 0)
+  folders.sort((a, b) => depth(a) - depth(b))
+  return { notes: data.notes.filter(isNoteRow).map(own), folders }
 }
 
 function isNoteRow(value: unknown): value is NoteRow {
@@ -222,8 +250,7 @@ export async function pullCampaignIfNewer(
 
   const remote = await relayClient.getCampaignSnapshot(session.token, campaignId)
   if (!remote.ok) return
-  const notes = remote.data.notes.filter(isNoteRow)
-  const folders = remote.data.folders.filter(isFolderRow)
+  const { notes, folders } = localRows(db, userId, remote.data)
 
   if (base === undefined || localVersion !== base) {
     // Changed here too (or never matched): keep both sides, then send the merged copy back.
@@ -277,36 +304,40 @@ export async function discoverAndSyncCampaigns(db: DatabaseType, userId: string,
   const deleted = deletedCampaigns()
   for (const summary of remoteList.data) {
     if (deleted.has(summary.campaignId)) continue
-    const existing = campaignService.exportCampaignSnapshot(db, summary.campaignId, userId)
-    // ok → already known locally, nothing to discover. status 403 → a row
-    // with this id already exists locally under a different DM, which
-    // shouldn't happen for our own account's synced campaigns — skip
-    // defensively rather than risk colliding with someone else's data.
-    if (existing.ok || (!existing.ok && existing.status === 403)) continue
+    // One campaign that won't come in never stops the rest, or the campaign list.
+    try {
+      const existing = campaignService.exportCampaignSnapshot(db, summary.campaignId, userId)
+      // ok → already known locally, nothing to discover. status 403 → a row
+      // with this id already exists locally under a different DM, which
+      // shouldn't happen for our own account's synced campaigns — skip
+      // defensively rather than risk colliding with someone else's data.
+      if (existing.ok || (!existing.ok && existing.status === 403)) continue
 
-    const remote = await relayClient.getCampaignSnapshot(session.token, summary.campaignId)
-    if (!remote.ok) continue
+      const remote = await relayClient.getCampaignSnapshot(session.token, summary.campaignId)
+      if (!remote.ok) continue
 
-    const created = campaignService.createCampaignShellWithId(
-      db,
-      summary.campaignId,
-      remote.data.name,
-      userId,
-      extractCreatedAt(remote.data.campaignJson)
-    )
-    const notes = remote.data.notes.filter(isNoteRow)
-    const folders = remote.data.folders.filter(isFolderRow)
-    const imported = campaignService.importCampaignSnapshot(db, created.id, userId, {
-      notes,
-      folders,
-      contentVersion: remote.data.updatedAt,
-      extras: remote.data.extras
-    })
-    seenVersions.set(created.id, remote.data.updatedAt)
-    if (imported.ok && remote.data.extras) setSyncBase(created.id, remote.data.updatedAt)
-    if (imported.ok && !window.isDestroyed()) {
-      window.webContents.send('ws:campaign-changed', { sessionId: '', campaignId: created.id })
-      window.webContents.send('campaign:synced', created.id)
+      const created = campaignService.createCampaignShellWithId(
+        db,
+        summary.campaignId,
+        remote.data.name,
+        userId,
+        extractCreatedAt(remote.data.campaignJson)
+      )
+      const { notes, folders } = localRows(db, userId, remote.data)
+      const imported = campaignService.importCampaignSnapshot(db, created.id, userId, {
+        notes,
+        folders,
+        contentVersion: remote.data.updatedAt,
+        extras: remote.data.extras
+      })
+      seenVersions.set(created.id, remote.data.updatedAt)
+      if (imported.ok && remote.data.extras) setSyncBase(created.id, remote.data.updatedAt)
+      if (imported.ok && !window.isDestroyed()) {
+        window.webContents.send('ws:campaign-changed', { sessionId: '', campaignId: created.id })
+        window.webContents.send('campaign:synced', created.id)
+      }
+    } catch (err) {
+      console.error(`[NoteGoblin] Couldn't bring in campaign ${summary.campaignId}:`, err)
     }
   }
 }

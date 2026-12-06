@@ -7,6 +7,14 @@ export interface ChangelogEntry {
 /** Newest first. Add a new entry here whenever package.json's version is bumped — VersionBadge/Changelog render straight from this list, so a future release just means a new entry at the top. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.24.3',
+    title: 'Sync, for real this time',
+    highlights: [
+      'Campaigns made on the desktop now come through to the web app and back, notes, session decks and all; before, the web quietly turned them away',
+      'One campaign that can’t sync no longer holds up your others or your campaign list'
+    ]
+  },
+  {
     version: '0.24.2',
     title: 'Tidy across devices',
     highlights: [

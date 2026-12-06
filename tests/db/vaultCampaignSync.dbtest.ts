@@ -70,3 +70,34 @@ describe('file-storage campaign sync', () => {
     expect(decks()).toEqual(['Later here', 'Made here', 'Made there'])
   })
 })
+
+describe('a campaign from another device', () => {
+  it('comes in although that device knows you, and its players, by other ids', async () => {
+    setVaultPath(null)
+    const db = getHostDb(mkdtempSync(join(tmpdir(), 'notegoblin-otherdb-')))
+    const me = 'me-here'
+    new UserRepo(db).ensureWithId(me, 'Me Here')
+    const at = '2031-01-01T00:00:00.000Z'
+    const row = { campaign_id: 'x', visibility: 'shared', created_at: at, updated_at: at }
+    account.set('from-elsewhere', {
+      name: 'From Elsewhere',
+      updatedAt: at,
+      campaignJson: { dmUserId: 'me-there', createdAt: at },
+      folders: [
+        { ...row, id: 'child', name: 'Child', author_user_id: 'me-there', parent_folder_id: 'parent' },
+        { ...row, id: 'parent', name: 'Parent', author_user_id: 'me-there', parent_folder_id: null }
+      ],
+      notes: [
+        { ...row, id: 'n1', title: 'Mine', body_markdown: '', folder_id: 'child', author_user_id: 'me-there', editor_user_ids: '[]', pinned: 0, scene_deck_id: null },
+        { ...row, id: 'n2', title: 'A player’s', body_markdown: '', folder_id: null, author_user_id: 'a-player', editor_user_ids: '[]', pinned: 0, scene_deck_id: null }
+      ],
+      extras: { session_decks: [] }
+    })
+    await sync.discoverAndSyncCampaigns(db, me, { isDestroyed: () => false, webContents: { send: vi.fn() } } as never)
+    const notes = db.prepare("SELECT id, author_user_id FROM notes WHERE campaign_id = 'from-elsewhere' ORDER BY id").all()
+    expect(notes).toEqual([
+      { id: 'n1', author_user_id: me },
+      { id: 'n2', author_user_id: 'a-player' }
+    ])
+  })
+})
