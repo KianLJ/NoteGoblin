@@ -195,15 +195,12 @@
   font-weight: 700;
 }
 
-.gb-rep[data-tier='hated'] .gb-rep-tier,
-.gb-rep[data-tier='hostile'] .gb-rep-tier,
-.gb-rep[data-tier='unfriendly'] .gb-rep-tier {
+/* Coloured by which side of neutral it's on, so renamed levels colour the same way. */
+.gb-rep[data-mood='bad'] .gb-rep-tier {
   color: var(--rep-bad);
 }
 
-.gb-rep[data-tier='friendly'] .gb-rep-tier,
-.gb-rep[data-tier='honored'] .gb-rep-tier,
-.gb-rep[data-tier='exalted'] .gb-rep-tier {
+.gb-rep[data-mood='good'] .gb-rep-tier {
   color: var(--rep-good);
 }
 
@@ -346,4 +343,63 @@
   flex: none;
   min-width: 92px;
   font-weight: 600;
+}
+
+/* Renaming the levels of standing: for the campaign (the Levels button) or one tracker (its form). */
+.gb-rep-levels-btn {
+  padding: 4px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.gb-rep-levels-btn:hover,
+.gb-rep-levels-btn[aria-expanded='true'] {
+  border-color: var(--quest);
+  color: var(--text-primary);
+}
+
+.gb-rep-levels small {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.gb-rep-levels-list {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.gb-rep-level {
+  display: grid;
+  grid-template-columns: 68px 1fr auto;
+  gap: 6px;
+  align-items: center;
+}
+
+.gb-rep-level-from {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.gb-rep-level-add {
+  align-self: flex-start;
+  padding: 2px 0;
+  border: none;
+  background: none;
+  color: var(--quest);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.gb-rep-level-add:disabled {
+  opacity: 0.5;
+  cursor: default;
 }

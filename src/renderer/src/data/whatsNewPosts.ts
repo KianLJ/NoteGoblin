@@ -59,7 +59,7 @@ export const WHATS_NEW_POSTS: WhatsNewPost[] = [
     sections: [
       {
         heading: 'The goblin assistant',
-        body: 'Click the goblin in the bottom-right corner, or press Ctrl+G, and ask about a spell, a rule, a monster or your homebrew, or whether a fight is fair for your party. Pressed for ideas? Stuck? asks you a few questions about the note you have open. You get 30 questions a day, and you can turn the goblin off in Settings → Appearance.'
+        body: 'Click the goblin in the bottom-right corner, or press Ctrl+G, and ask about a spell, a rule, a monster or your homebrew, or whether a fight is fair for your party. Pressed for ideas? Stuck? asks you a few questions about the note you have open. You can turn the goblin off in Settings → Appearance.'
       },
       {
         heading: 'A goblin for players',

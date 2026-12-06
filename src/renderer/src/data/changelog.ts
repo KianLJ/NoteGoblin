@@ -7,6 +7,18 @@ export interface ChangelogEntry {
 /** Newest first. Add a new entry here whenever package.json's version is bumped — VersionBadge/Changelog render straight from this list, so a future release just means a new entry at the top. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.22.0',
+    title: 'The goblin reads your notes',
+    highlights: [
+      'A goblin button on every note and session scene: it underlines what needs a look, with a fix to apply, a fight to save or a quest to add',
+      'The goblin’s replies appear as it writes them, and it can draft fights, notes, quests and reputation changes for you to approve',
+      'Ask the goblin for a “Previously…” recap of the last session, and roll the dice it mentions with one click',
+      'Reputation trackers for standing that isn’t with a faction, and your own names for each level of standing',
+      'Renaming a note asks whether to update the links to it in your other notes',
+      'Two-finger panning keeps going over boxes and maps, zooming a map no longer zooms the canvas, and hover tips wait for your pointer to stop'
+    ]
+  },
+  {
     version: '0.21.0',
     title: 'Meet the goblin',
     highlights: [

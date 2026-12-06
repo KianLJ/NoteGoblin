@@ -29,6 +29,7 @@ import { SFX_LIBRARY, findSfxCue, parseOneShotCodeSpan } from '../../data/sfxLib
 import { parseDiceCodeSpan, type DieSides } from '@shared/dice'
 import type { Note } from '@shared/ipc'
 import { DICE_ICON_SVG, SPEAKER_ICON_SVG } from '../../ui/iconMarkup'
+import { goblinMarkRange, goblinMarks, removeGoblinMark, setGoblinMarks, type GoblinMarkRange } from './goblinMarks'
 
 export interface TablePlayer {
   userId: string
@@ -41,6 +42,13 @@ export interface MarkdownLiveEditorHandle {
   hasFocus: () => boolean
   /** Replaces the whole document — for adopting an external update (e.g. someone else's edit arriving over a session), never called while the user is actively typing here. */
   setContent: (value: string) => void
+  /** The note's text as it is in the editor now. */
+  getText: () => string
+  /** Underlines the goblin's finds (an empty list clears them). */
+  setGoblinMarks: (marks: GoblinMarkRange[]) => void
+  /** Puts `text` where a find's underline is and drops the underline. False if its words are gone. */
+  applyGoblinMark: (id: string, text: string) => boolean
+  dropGoblinMark: (id: string) => void
 }
 
 interface MarkdownLiveEditorProps {
@@ -67,6 +75,8 @@ interface MarkdownLiveEditorProps {
   insertMenu?: ContextMenuItem[]
   /** Blocks actual document edits at the CodeMirror level (no cursor, no typing, paste rejected) — not a CSS overlay, which only stops mouse-driven interaction and leaves keyboard input (e.g. Tab-focusing in) still able to "type" locally even though nothing would ever save. Reconfigurable live via a Compartment since editorUserIds can change while a note's already open. */
   readOnly?: boolean
+  /** Clicked one of the goblin's underlines: its id, and where it is on screen. */
+  onGoblinMark?: (id: string, rect: DOMRect) => void
 }
 
 const MAX_LINK_SUGGESTIONS = 20
@@ -826,7 +836,7 @@ const imageDropHandler = EditorView.domEventHandlers({
 
 export const MarkdownLiveEditor = forwardRef<MarkdownLiveEditorHandle, MarkdownLiveEditorProps>(
   function MarkdownLiveEditor(
-    { defaultValue, campaignId, knownTitlesRef, notesRef, onChange, onWikilinkClick, onWikilinkContextMenu, onDiceRoll, onOneShotPlay, players, viewer, readOnly, insertMenu },
+    { defaultValue, campaignId, knownTitlesRef, notesRef, onChange, onWikilinkClick, onWikilinkContextMenu, onDiceRoll, onOneShotPlay, players, viewer, readOnly, insertMenu, onGoblinMark },
     ref
   ) {
     const containerRef = useRef<HTMLDivElement>(null)
@@ -838,6 +848,8 @@ export const MarkdownLiveEditor = forwardRef<MarkdownLiveEditorHandle, MarkdownL
     const viewerRef = useRef<Viewer>(viewer)
     const insertMenuRef = useRef<ContextMenuItem[]>(insertMenu ?? [])
     insertMenuRef.current = insertMenu ?? []
+    const onGoblinMarkRef = useRef(onGoblinMark)
+    onGoblinMarkRef.current = onGoblinMark
 
     useEffect(() => {
       if (!containerRef.current) return
@@ -855,6 +867,7 @@ export const MarkdownLiveEditor = forwardRef<MarkdownLiveEditorHandle, MarkdownL
             livePreviewExtension(knownTitlesRef, campaignId, setMenuRef, onWikilinkClick, onWikilinkContextMenu, onDiceRoll, onOneShotPlay),
             hiddenBlockField(playersRef, viewerRef),
             editorMenuHandler(setMenuRef, playersRef, insertMenuRef),
+            goblinMarks(onGoblinMarkRef),
             keymap.of([
               { key: 'Mod-b', run: (view) => toggleWrap(view, '**') },
               { key: 'Mod-i', run: (view) => toggleWrap(view, '*') }
@@ -948,6 +961,22 @@ export const MarkdownLiveEditor = forwardRef<MarkdownLiveEditorHandle, MarkdownL
         const view = viewRef.current
         if (!view) return
         view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: value } })
+      },
+      getText() {
+        return viewRef.current?.state.doc.toString() ?? ''
+      },
+      setGoblinMarks(marks: GoblinMarkRange[]) {
+        viewRef.current?.dispatch({ effects: setGoblinMarks.of(marks) })
+      },
+      applyGoblinMark(id: string, text: string) {
+        const view = viewRef.current
+        const range = view && goblinMarkRange(view, id)
+        if (!view || !range) return false
+        view.dispatch({ changes: { from: range.from, to: range.to, insert: text }, effects: removeGoblinMark.of(id) })
+        return true
+      },
+      dropGoblinMark(id: string) {
+        viewRef.current?.dispatch({ effects: removeGoblinMark.of(id) })
       }
     }))
 

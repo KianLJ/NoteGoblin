@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { changeStanding, normalizeReputation, reputationForPlayer, standingLabel } from '../shared/reputation'
+import { changeStanding, normalizeReputation, normalizeTiers, reputationForPlayer, standingLabel, tiersFor } from '../shared/reputation'
 
 describe('the reputation tracker', () => {
   it('names a standing by its tier', () => {
-    expect([-10, -6, -3, 0, 1, 4, 7, 10].map(standingLabel)).toEqual(['Hated', 'Hostile', 'Unfriendly', 'Neutral', 'Friendly', 'Honored', 'Exalted', 'Exalted'])
+    expect([-10, -6, -3, 0, 1, 4, 7, 10].map((n) => standingLabel(n))).toEqual(['Hated', 'Hostile', 'Unfriendly', 'Neutral', 'Friendly', 'Honored', 'Exalted', 'Exalted'])
     expect(standingLabel(-4)).toBe('Hostile')
   })
 
@@ -57,5 +57,35 @@ describe('the reputation tracker', () => {
     expect(seen[0]).not.toHaveProperty('secret')
     expect(seen[0]).not.toHaveProperty('partOf')
     expect(seen[0].history.map((h) => h.reason)).toEqual(['Returned the banner'])
+  })
+})
+
+describe('custom levels of standing', () => {
+  it('reads levels back sorted, one per number, the lowest stretched to −10', () => {
+    expect(normalizeTiers([{ from: 5, label: 'Famous' }, { from: -2, label: 'Unknown' }, { from: 5, label: 'Dup' }, { from: 30, label: 'Legend' }, { from: 1, label: ' ' }])).toEqual([
+      { from: -10, label: 'Unknown' },
+      { from: 5, label: 'Famous' },
+      { from: 10, label: 'Legend' }
+    ])
+    expect(normalizeTiers([])).toBeUndefined()
+    expect(normalizeTiers('nope')).toBeUndefined()
+  })
+
+  it("names a tracker by its own levels, else the campaign's, else the default", () => {
+    const campaign = { tiers: [{ from: -10, label: 'Outcast' }, { from: 0, label: 'Stranger' }, { from: 5, label: 'Hero' }] }
+    const own = { tiers: [{ from: -10, label: 'Unknown' }, { from: 3, label: 'Whispered' }, { from: 8, label: 'Infamous' }] }
+    expect(standingLabel(4, tiersFor(own, campaign))).toBe('Whispered')
+    expect(standingLabel(6, tiersFor({}, campaign))).toBe('Hero')
+    expect(standingLabel(-4, tiersFor({}, null))).toBe('Hostile')
+  })
+
+  it('keeps general trackers and both kinds of levels, and shows players the level names', () => {
+    const doc = normalizeReputation({
+      tiers: [{ from: -10, label: 'Outcast' }, { from: 0, label: 'Stranger' }],
+      entries: [{ id: 'r', name: 'Renown', kind: 'general', standing: 3, shared: true, tiers: [{ from: -10, label: 'Unknown' }, { from: 2, label: 'Known' }] }]
+    })
+    expect(doc.entries[0].kind).toBe('general')
+    expect(doc.entries[0].tiers?.[1]).toEqual({ from: 2, label: 'Known' })
+    expect(reputationForPlayer(doc).tiers).toEqual(doc.tiers)
   })
 })

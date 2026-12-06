@@ -143,3 +143,93 @@ export function questsText(quests: Quest[]): string {
   })
   return `The party's quests:\n${lines.join('\n')}`
 }
+
+/** A character as the goblin reads it: worked out by the app (deriveSheet) and boiled down to what matters at the table. */
+export interface GoblinCharacter {
+  name: string
+  species: string
+  classes: Array<{ name: string; level: number; subclass?: string }>
+  hp: { current: number; max: number; temp: number }
+  ac: number
+  /** Spell level → slots. */
+  slots: Record<number, { total: number; used: number }>
+  spells: Array<{ name: string; level: number }>
+  features: string[]
+  conditions: string[]
+}
+
+/** A player's own character, in full enough to answer "what can I do this turn?". */
+export function characterText(c: GoblinCharacter): string {
+  const classes = c.classes.map((x) => `${x.name}${x.subclass ? ` (${x.subclass})` : ''} ${x.level}`).join(' / ')
+  const slots = Object.entries(c.slots)
+    .filter(([, s]) => s.total > 0)
+    .map(([level, s]) => `level ${level}: ${s.total - s.used} of ${s.total} left`)
+    .join(', ')
+  const spells = [...c.spells].sort((a, b) => a.level - b.level || a.name.localeCompare(b.name)).map((s) => (s.level ? `${s.name} (${s.level})` : `${s.name} (cantrip)`))
+  return clip(
+    [
+      `The player's character: ${c.name || 'Unnamed'}, ${c.species ? `${c.species} ` : ''}${classes || 'no class yet'}. HP ${c.hp.current}/${c.hp.max}${c.hp.temp ? ` (+${c.hp.temp} temporary)` : ''}, AC ${c.ac}.`,
+      c.conditions.length ? `Conditions: ${c.conditions.join(', ')}.` : '',
+      slots ? `Spell slots: ${slots}.` : '',
+      spells.length ? `Spells: ${spells.join(', ')}.` : '',
+      c.features.length ? `Features: ${c.features.join(', ')}.` : ''
+    ]
+      .filter(Boolean)
+      .join(' '),
+    2500
+  )
+}
+
+/** The party for the DM: one line each. */
+export function partyText(party: GoblinCharacter[]): string {
+  if (!party.length) return ''
+  return `The party:\n${party.map((c) => `- ${c.name || 'Unnamed'}: ${c.species} ${c.classes.map((x) => `${x.name} ${x.level}`).join('/')}, HP ${c.hp.current}/${c.hp.max}, AC ${c.ac}${c.conditions.length ? `, ${c.conditions.join(', ')}` : ''}`).join('\n')}`
+}
+
+/** The parts of the initiative tracker (shared/encounter.ts) the goblin reads. */
+export interface GoblinCombat {
+  round: number
+  turnIndex: number
+  combatants: Array<{ name: string; kind: string; currentHp: number; maxHp: number; ac: number; monsterIndex?: string; statusEffects: string[] }>
+}
+
+/** A fight in progress, for the DM: who's in it in turn order, how they're doing, and the statblock of whoever's turn it is. */
+export function combatText<M extends GoblinMonster & { index?: string }>(combat: GoblinCombat, monsters: M[], partyLevels: number[]): string {
+  if (!combat.combatants.length) return ''
+  const turn = combat.combatants[combat.turnIndex]
+  const lines = combat.combatants.map(
+    (c, i) => `${i === combat.turnIndex ? '▶ ' : ''}${c.name} (${c.kind}) HP ${c.currentHp}/${c.maxHp}, AC ${c.ac}${c.statusEffects.length ? `, ${c.statusEffects.join(', ')}` : ''}`
+  )
+  const acting = turn?.monsterIndex ? monsters.find((m) => m.index === turn.monsterIndex) : undefined
+  return [`A fight is on, round ${combat.round}. In turn order (▶ is whose turn it is):\n${lines.join('\n')}`, acting ? monsterText(acting, partyLevels) : ''].filter(Boolean).join('\n\n')
+}
+
+/** Asking for a fight to be built. */
+export const wantsFight = (question: string): boolean => /\b(encounter|fight|battle|ambush|combat|skirmish|monsters? for)\b/i.test(question)
+
+/**
+ * Creatures the goblin may build a fight from: the bestiary (homebrew included) within reach of the party's level,
+ * as many as fit, a spread of challenge ratings. Names it must use as written.
+ */
+export function candidatesText<M extends GoblinMonster>(monsters: M[], partyLevels: number[]): string {
+  const avg = partyLevels.length ? partyLevels.reduce((a, b) => a + b, 0) / partyLevels.length : 3
+  const fit = monsters.filter((m) => m.crNumeric >= Math.min(0.125, avg / 8) && m.crNumeric <= avg + 3)
+  // Spread over the range rather than the first of the alphabet.
+  const step = Math.max(1, Math.ceil(fit.length / 80))
+  const picked = [...fit].sort((a, b) => a.crNumeric - b.crNumeric || a.name.localeCompare(b.name)).filter((_, i) => i % step === 0)
+  if (!picked.length) return ''
+  return clip(`Creatures to build a fight from (use these names exactly): ${picked.map((m) => `${m.name} (CR ${m.cr ?? m.crNumeric}, ${m.type})`).join('; ')}`, 4000)
+}
+
+/** Dice written in a reply ("8d6", "1d20 + 5"), at most three, for its Roll buttons. */
+export function diceIn(text: string): Array<{ label: string; count: number; sides: number; modifier: number }> {
+  const out: Array<{ label: string; count: number; sides: number; modifier: number }> = []
+  for (const m of text.matchAll(/\b(\d{0,2})d(4|6|8|10|12|20|100)\b(?:\s*([+-])\s*(\d{1,2})\b)?/gi)) {
+    const count = Math.min(40, Math.max(1, Number(m[1] || 1)))
+    const modifier = m[3] ? (m[3] === '-' ? -1 : 1) * Number(m[4]) : 0
+    const label = `${count}d${m[2]}${modifier ? `${modifier > 0 ? '+' : '−'}${Math.abs(modifier)}` : ''}`
+    if (!out.some((d) => d.label === label)) out.push({ label, count, sides: Number(m[2]), modifier })
+    if (out.length === 3) break
+  }
+  return out
+}

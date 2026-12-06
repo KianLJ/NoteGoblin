@@ -3,12 +3,16 @@ import {
   changeStanding,
   MAX_STANDING,
   MIN_STANDING,
+  normalizeTiers,
   REP_KIND_LABEL,
   REP_KINDS,
+  STANDING_TIERS,
   standingLabel,
+  tiersFor,
   type CampaignReputation,
   type RepEntry,
-  type RepKind
+  type RepKind,
+  type RepTier
 } from '@shared/reputation'
 import { offerUndo } from '../../ui/undo'
 import { GoblinLoader } from '../../ui/GoblinLoader'
@@ -17,7 +21,8 @@ import './reputation.css'
 
 /**
  * The Reputation box (shared/reputation.ts): where the party stands with the world's NPCs, factions, guilds,
- * temples and kingdoms. Each shows a −10…+10 meter and its standing's name; − and + move it (the DM's), noting the
+ * temples and kingdoms, and in general (renown, notoriety). The DM can rename the levels (Hated … Exalted) for the
+ * campaign, or give one tracker levels of its own. Each shows a −10…+10 meter and its standing's name; − and + move it (the DM's), noting the
  * change, and a change's reason can be written in its history and shown to the party or kept. Entries nest under who
  * they answer to. Each is secret until the DM shows it with its eye; a player sees the shown ones, read-only.
  */
@@ -53,9 +58,9 @@ export function ReputationTracker({
     })
   }, [campaignId, sessionId])
 
-  function save(entries: RepEntry[]): void {
+  function save(entries: RepEntry[], tiers: RepTier[] | undefined = latest.current?.tiers): void {
     if (!campaignId || readOnly) return
-    const next = { entries }
+    const next: CampaignReputation = tiers ? { entries, tiers } : { entries }
     setDoc(next)
     void window.goblin.reputation.save(campaignId, next).then((r) => {
       if (!r.ok) setError(r.error)
@@ -67,6 +72,8 @@ export function ReputationTracker({
   const [kind, setKind] = useState<RepKind | 'all'>('all')
   const [open, setOpen] = useState<string | null>(null)
   const [editing, setEditing] = useState<string | null>(null)
+  // The campaign's level names, while the DM is changing them.
+  const [levels, setLevels] = useState<RepTier[] | null>(null)
 
   const entries = doc?.entries ?? []
   const byId = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries])
@@ -91,16 +98,18 @@ export function ReputationTracker({
 
   function card(e: RepEntry, depth: number): JSX.Element {
     const kids = children(e.id)
+    const tiers = tiersFor(e, doc)
+    const label = standingLabel(e.standing, tiers)
     if (editing === e.id)
       return (
         <li key={e.id}>
-          <EntryForm initial={e} entries={entries} noteTitles={noteTitles} onCancel={() => setEditing(null)} onSave={(next) => (update(e.id, () => next), setEditing(null))} />
+          <EntryForm initial={e} entries={entries} campaignTiers={doc?.tiers} noteTitles={noteTitles} onCancel={() => setEditing(null)} onSave={(next) => (update(e.id, () => next), setEditing(null))} />
         </li>
       )
     const isOpen = open === e.id
     return (
       <li key={e.id} className="gb-rep-li" style={{ ['--depth' as string]: depth }}>
-        <div className={`gb-rep${e.shared ? '' : ' gb-rep--secret'}${isOpen ? ' gb-rep--open' : ''}`} data-tier={standingLabel(e.standing).toLowerCase()}>
+        <div className={`gb-rep${e.shared ? '' : ' gb-rep--secret'}${isOpen ? ' gb-rep--open' : ''}`} data-mood={e.standing < 0 ? 'bad' : e.standing > 0 ? 'good' : 'neutral'}>
           <div className="gb-rep-head">
             <button type="button" className="gb-rep-name" onClick={() => setOpen(isOpen ? null : e.id)} aria-expanded={isOpen}>
               <span className="gb-rep-kind">{REP_KIND_LABEL[e.kind]}</span>
@@ -134,14 +143,14 @@ export function ReputationTracker({
                 −
               </button>
             )}
-            <Meter standing={e.standing} />
+            <Meter standing={e.standing} label={label} />
             {!readOnly && (
               <button type="button" className="gb-rep-step" onClick={() => nudge(e, 1)} disabled={e.standing >= MAX_STANDING} aria-label={`Better with ${e.name}`} title="Better">
                 +
               </button>
             )}
             <span className="gb-rep-tier">
-              {standingLabel(e.standing)}
+              {label}
               <span className="gb-rep-num">{e.standing > 0 ? `+${e.standing}` : e.standing}</span>
             </span>
           </div>
@@ -170,22 +179,61 @@ export function ReputationTracker({
     <div className="gb-reps">
       <div className="gb-rep-top">
         <input className="gb-input gb-rep-search" value={query} placeholder="Find someone" aria-label="Find someone" onChange={(e) => setQuery(e.target.value)} />
+        {!readOnly && (
+          <button
+            type="button"
+            className="gb-rep-levels-btn"
+            aria-expanded={levels !== null}
+            onClick={() => setLevels(levels ? null : [...(doc.tiers ?? STANDING_TIERS)])}
+            title="Rename the levels of standing, for every tracker that doesn't have its own"
+          >
+            Levels
+          </button>
+        )}
         {!readOnly && editing !== 'new' && (
           <button type="button" className="gb-quests-new" onClick={() => setEditing('new')}>
             + New
           </button>
         )}
       </div>
+      {levels && (
+        <div className="gb-quest-form gb-rep-levels">
+          <strong>Levels of standing</strong>
+          <small>What each standing is called, for every tracker without levels of its own.</small>
+          <LevelsEditor tiers={levels} onChange={setLevels} />
+          <div className="gb-quest-form-actions">
+            <button type="button" className="gb-quest-form-cancel" onClick={() => setLevels([...STANDING_TIERS])}>
+              Reset to default
+            </button>
+            <button type="button" className="gb-quest-form-cancel" onClick={() => setLevels(null)}>
+              Cancel
+            </button>
+            <button
+              type="button"
+              className="gb-quest-form-save"
+              onClick={() => {
+                const tiers = normalizeTiers(levels)
+                const isDefault = !!tiers && tiers.length === STANDING_TIERS.length && tiers.every((t, i) => t.from === STANDING_TIERS[i].from && t.label === STANDING_TIERS[i].label)
+                save(entries, isDefault ? undefined : tiers)
+                setLevels(null)
+              }}
+            >
+              Save
+            </button>
+          </div>
+        </div>
+      )}
       <div className="gb-rep-kinds" role="group" aria-label="Show only">
         {(['all', ...REP_KINDS] as const).map((k) => (
           <button key={k} type="button" className="gb-quest-for-chip" aria-pressed={kind === k} onClick={() => setKind(k)}>
-            {k === 'all' ? 'All' : REP_KIND_LABEL[k] + (k === 'npc' ? 's' : k === 'other' ? '' : 's')}
+            {k === 'all' ? 'All' : REP_KIND_LABEL[k] + (k === 'other' || k === 'general' ? '' : 's')}
           </button>
         ))}
       </div>
       {editing === 'new' && (
         <EntryForm
           entries={entries}
+          campaignTiers={doc.tiers}
           noteTitles={noteTitles}
           onCancel={() => setEditing(null)}
           onSave={(next) => {
@@ -198,7 +246,7 @@ export function ReputationTracker({
       {error && <p className="gb-quests-error">{error}</p>}
       {entries.length === 0 && editing !== 'new' ? (
         <div className="gb-quests-empty">
-          <p>{readOnly ? 'No one yet — the DM adds the people and powers you deal with.' : 'No one yet. Add the NPCs, factions and kingdoms the party deals with; each stays secret until you show it.'}</p>
+          <p>{readOnly ? 'No one yet — the DM adds the people and powers you deal with.' : 'No one yet. Add the NPCs, factions and kingdoms the party deals with, or a General tracker for their renown; each stays secret until you show it.'}</p>
         </div>
       ) : roots.length === 0 ? (
         <p className="gb-stash-hint">No one matches.</p>
@@ -210,10 +258,10 @@ export function ReputationTracker({
 }
 
 /** −10…+10: a bar from the middle, red to one side, green to the other. */
-function Meter({ standing }: { standing: number }): JSX.Element {
+function Meter({ standing, label }: { standing: number; label: string }): JSX.Element {
   const half = (Math.abs(standing) / MAX_STANDING) * 50
   return (
-    <span className="gb-rep-meter" role="meter" aria-valuemin={MIN_STANDING} aria-valuemax={MAX_STANDING} aria-valuenow={standing} aria-label={standingLabel(standing)}>
+    <span className="gb-rep-meter" role="meter" aria-valuemin={MIN_STANDING} aria-valuemax={MAX_STANDING} aria-valuenow={standing} aria-label={label}>
       <span className={`gb-rep-meter-fill ${standing < 0 ? 'gb-rep-meter-fill--bad' : 'gb-rep-meter-fill--good'}`} style={standing < 0 ? { right: '50%', width: `${half}%` } : { left: '50%', width: `${half}%` }} />
       <span className="gb-rep-meter-mid" />
     </span>
@@ -265,12 +313,14 @@ function History({ entry, readOnly, onChange }: { entry: RepEntry; readOnly: boo
 function EntryForm({
   initial,
   entries,
+  campaignTiers,
   noteTitles,
   onSave,
   onCancel
 }: {
   initial?: RepEntry
   entries: RepEntry[]
+  campaignTiers?: RepTier[]
   noteTitles?: string[]
   onSave: (e: RepEntry) => void
   onCancel: () => void
@@ -292,7 +342,7 @@ function EntryForm({
       className="gb-quest-form gb-rep-form"
       onSubmit={(e) => {
         e.preventDefault()
-        if (d.name.trim()) onSave({ ...d, name: d.name.trim(), description: d.description?.trim() || undefined, secret: d.secret?.trim() || undefined, noteTitle: d.noteTitle?.trim() || undefined, partOf: d.partOf || undefined })
+        if (d.name.trim()) onSave({ ...d, name: d.name.trim(), description: d.description?.trim() || undefined, secret: d.secret?.trim() || undefined, noteTitle: d.noteTitle?.trim() || undefined, partOf: d.partOf || undefined, tiers: d.tiers && normalizeTiers(d.tiers) })
       }}
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
@@ -301,7 +351,7 @@ function EntryForm({
         }
       }}
     >
-      <input className="gb-quest-form-title" autoFocus value={d.name} placeholder="Who, or what?" aria-label="Name" maxLength={120} onChange={(e) => set('name', e.target.value)} />
+      <input className="gb-quest-form-title" autoFocus value={d.name} placeholder={d.kind === 'general' ? 'What? Renown, Notoriety in Baldur’s Gate…' : 'Who, or what?'} aria-label="Name" maxLength={120} onChange={(e) => set('name', e.target.value)} />
       <div className="gb-rep-form-row">
         <select className="gb-input" value={d.kind} aria-label="Kind" onChange={(e) => set('kind', e.target.value as RepKind)}>
           {REP_KINDS.map((k) => (
@@ -324,7 +374,7 @@ function EntryForm({
           Starts at
           <input type="range" min={MIN_STANDING} max={MAX_STANDING} value={d.standing} onChange={(e) => set('standing', Number(e.target.value))} aria-label="Starting standing" />
           <span>
-            {standingLabel(d.standing)} ({d.standing > 0 ? `+${d.standing}` : d.standing})
+            {standingLabel(d.standing, d.tiers ?? campaignTiers)} ({d.standing > 0 ? `+${d.standing}` : d.standing})
           </span>
         </label>
       )}
@@ -339,6 +389,12 @@ function EntryForm({
         </datalist>
       )}
       <label className="gb-quest-form-toggle">
+        <input type="checkbox" checked={!!d.tiers} onChange={(e) => set('tiers', e.target.checked ? [...(campaignTiers ?? STANDING_TIERS)] : undefined)} />
+        <span className="gb-toggle-track" aria-hidden="true" />
+        Its own levels
+      </label>
+      {d.tiers && <LevelsEditor tiers={d.tiers} onChange={(tiers) => set('tiers', tiers)} />}
+      <label className="gb-quest-form-toggle">
         <input type="checkbox" checked={d.shared} onChange={(e) => set('shared', e.target.checked)} />
         <span className="gb-toggle-track" aria-hidden="true" />
         The party knows them
@@ -352,6 +408,41 @@ function EntryForm({
         </button>
       </div>
     </form>
+  )
+}
+
+/**
+ * Naming the levels: each row is where a level starts (−10…+10) and what it's called. The first always starts at −10
+ * so every standing has a name; the rest sort themselves when saved.
+ */
+function LevelsEditor({ tiers, onChange }: { tiers: RepTier[]; onChange: (tiers: RepTier[]) => void }): JSX.Element {
+  const setAt = (i: number, patch: Partial<RepTier>): void => onChange(tiers.map((t, j) => (j === i ? { ...t, ...patch } : t)))
+  const top = tiers.reduce((m, t) => Math.max(m, t.from), MIN_STANDING)
+  return (
+    <div className="gb-rep-levels-list">
+      {tiers.map((t, i) => (
+        <div key={i} className="gb-rep-level">
+          <input
+            className="gb-input gb-rep-level-from"
+            type="number"
+            min={MIN_STANDING}
+            max={MAX_STANDING}
+            value={i === 0 ? MIN_STANDING : t.from}
+            disabled={i === 0}
+            title={i === 0 ? 'The lowest level always starts at −10' : 'Starts at this standing'}
+            aria-label={`Level ${i + 1} starts at`}
+            onChange={(e) => setAt(i, { from: Math.max(MIN_STANDING, Math.min(MAX_STANDING, Math.round(Number(e.target.value) || 0))) })}
+          />
+          <input className="gb-input" value={t.label} maxLength={40} placeholder="Name" aria-label={`Level ${i + 1} name`} onChange={(e) => setAt(i, { label: e.target.value })} />
+          <button type="button" className="gb-switcher-icon gb-switcher-icon--danger" disabled={tiers.length <= 1} onClick={() => onChange(tiers.filter((_, j) => j !== i))} title="Remove this level" aria-label={`Remove level ${i + 1}`}>
+            <XIcon size={12} />
+          </button>
+        </div>
+      ))}
+      <button type="button" className="gb-rep-level-add" disabled={tiers.length >= 21 || top >= MAX_STANDING} onClick={() => onChange([...tiers, { from: Math.min(MAX_STANDING, top + 1), label: '' }])}>
+        + Add a level
+      </button>
+    </div>
   )
 }
 

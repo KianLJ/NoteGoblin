@@ -835,6 +835,7 @@ export function BattleMapView({ map, onChange, combatants, turnId, selectedId, o
           }
         }}
         onWheel={onWheel}
+        data-own-wheel
         onAuxClick={(e) => e.preventDefault()}
       >
         <defs>

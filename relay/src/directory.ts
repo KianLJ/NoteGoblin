@@ -5,6 +5,13 @@ import { signToken, verifyToken } from './lib/token'
 import { LOCKED_MESSAGE, isLocked, withFailure, type LoginFailures } from './lib/loginLimit'
 import { INTERNAL_HEADER, notificationPush, readPushTarget, sendPush, TABLE_KINDS, tablePush, type PushMessage, type PushTarget, type TableKind, type VapidKeys } from './lib/webPush'
 import { askGoblin, DAILY_ASKS, MONTHLY_CAP_MICRO, readGoblinRequest } from './goblin'
+
+/** One account's goblin use in a month (`goblin-user-month:<YYYY-MM>:<account id>`), for the admin's usage view. */
+interface GoblinUserMonth {
+  username: string
+  asks: number
+  micro: number
+}
 import { busyTimesOnly, readBusy, readPlan, whoToPing, withoutSuggestion, withSuggestion, withVote, type BusyBlock, type PlanView, type SessionPlan } from './lib/planner'
 
 /**
@@ -206,6 +213,7 @@ export class Directory extends Server<Env> {
     if (req.method === 'POST' && segments[segments.length - 2] === 'packs') return this.handleSetPack(req, action)
     if (req.method === 'POST' && segments[segments.length - 2] === 'packs-delete') return this.handleDeletePack(req, action)
     if (req.method === 'POST' && action === 'goblin') return this.handleGoblin(req)
+    if (req.method === 'GET' && action === 'goblin-usage') return this.handleGoblinUsage(req)
     if (req.method === 'GET' && action === 'friends') return this.handleListFriends(req)
     if (req.method === 'POST' && action === 'request') return this.handleSendRequest(req)
     if (req.method === 'POST' && action === 'accept') return this.handleRespondRequest(req, true)
@@ -525,15 +533,60 @@ export class Directory extends Server<Env> {
     if (((await this.ctx.storage.get<number>(monthKey)) ?? 0) >= cap) return json({ error: 'The goblin has run out of questions for this month. It’s back next month.', left: 0 }, 429)
     // Counted before the call, so asks sent at the same moment can't slip past the limit; handed back if it fails.
     await this.ctx.storage.put(dayKey, used + 1)
-    try {
-      const { reply, cost } = await askGoblin(apiKey, ask)
+    const left = unlimited ? null : DAILY_ASKS - used - 1
+    const bill = async (cost: number): Promise<void> => {
       await this.ctx.storage.put(monthKey, ((await this.ctx.storage.get<number>(monthKey)) ?? 0) + cost)
-      return json({ reply, left: unlimited ? null : DAILY_ASKS - used - 1 })
-    } catch (err) {
+      // Who asked how much this month, for the admin's usage view.
+      const userKey = `goblin-user-month:${now.slice(0, 7)}:${account.id}`
+      const mine = (await this.ctx.storage.get<GoblinUserMonth>(userKey)) ?? { username: account.username, asks: 0, micro: 0 }
+      await this.ctx.storage.put(userKey, { username: account.username, asks: mine.asks + 1, micro: mine.micro + cost })
+    }
+    const refund = async (err: unknown): Promise<void> => {
       await this.ctx.storage.put(dayKey, Math.max(0, ((await this.ctx.storage.get<number>(dayKey)) ?? 1) - 1))
       console.error('goblin ask failed', err)
-      return json({ error: 'The goblin couldn’t answer just now. Try again in a minute.' }, 502)
     }
+    const failed = 'The goblin couldn’t answer just now. Try again in a minute.'
+
+    // A newer app reads the reply as it's written: one JSON object per line, the text in pieces, then how it ended.
+    if (ask.stream) {
+      const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>()
+      const writer = writable.getWriter()
+      const encoder = new TextEncoder()
+      const send = (event: object): Promise<void> => writer.write(encoder.encode(`${JSON.stringify(event)}\n`)).catch(() => {})
+      void (async () => {
+        try {
+          const { cost, proposals } = await askGoblin(apiKey, ask, (text) => void send({ t: 'text', text }))
+          await bill(cost)
+          await send({ t: 'done', left, proposals })
+        } catch (err) {
+          await refund(err)
+          await send({ t: 'error', error: failed })
+        } finally {
+          await writer.close().catch(() => {})
+        }
+      })()
+      return new Response(readable, { headers: { 'content-type': 'application/x-ndjson; charset=utf-8', 'cache-control': 'no-store' } })
+    }
+
+    try {
+      const { reply, cost } = await askGoblin(apiKey, ask)
+      await bill(cost)
+      return json({ reply, left })
+    } catch (err) {
+      await refund(err)
+      return json({ error: failed }, 502)
+    }
+  }
+
+  /** The admin's view of the goblin's spending this month: the total against the cap, and each account's share. */
+  private async handleGoblinUsage(req: Request): Promise<Response> {
+    if (!(await this.isAdmin(req))) return json({ error: 'Unauthorized' }, 401)
+    const month = new Date().toISOString().slice(0, 7)
+    const capUsd = Number(this.env.GOBLIN_MONTHLY_CAP_USD)
+    const capMicro = Number.isFinite(capUsd) && capUsd > 0 ? Math.round(capUsd * 1_000_000) : MONTHLY_CAP_MICRO
+    const rows = await this.ctx.storage.list<GoblinUserMonth>({ prefix: `goblin-user-month:${month}:` })
+    const users = [...rows.values()].sort((a, b) => b.micro - a.micro)
+    return json({ month, spentMicro: (await this.ctx.storage.get<number>(`goblin-month:${month}`)) ?? 0, capMicro, dailyAsks: DAILY_ASKS, users })
   }
 
   private async handleListFriends(req: Request): Promise<Response> {

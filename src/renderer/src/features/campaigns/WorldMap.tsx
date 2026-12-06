@@ -882,6 +882,7 @@ function MapView({
       {!readOnly && <p className="gb-wmap-hint">{toolNow.hint}</p>}
       <div
         ref={frame}
+        data-own-wheel
         className={`gb-wmap-frame gb-wmap-frame--${readOnly ? 'move' : tool}`}
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}

@@ -1,4 +1,4 @@
-import type { AdminAccountSummary, FriendRequest, GoblinAsk, GoblinReply, RelayMessage, RelayNotification, WhisperThread } from '@shared/relay'
+import type { AdminAccountSummary, FriendRequest, GoblinAsk, GoblinReply, GoblinUsage, RelayMessage, RelayNotification, WhisperThread } from '@shared/relay'
 import type { CloudCharacter } from '@shared/cloudCharacter'
 import type { CloudPack, CloudPackEntry } from '@shared/cloudPacks'
 import type { PlannerState } from '@shared/planner'
@@ -160,8 +160,56 @@ export function getNotifications(token: string): Promise<ClientResult<RelayNotif
   return call('/notifications', 'GET', token)
 }
 
-export function askGoblin(token: string, ask: GoblinAsk): Promise<ClientResult<GoblinReply>> {
-  return call('/goblin', 'POST', token, ask)
+/**
+ * One ask of the goblin, its reply streamed: each piece goes to `onText` as it's written, and the whole reply (with
+ * anything the goblin proposed) comes back at the end.
+ */
+export async function askGoblin(token: string, ask: GoblinAsk, onText: (text: string) => void): Promise<ClientResult<GoblinReply>> {
+  try {
+    const res = await fetch(`${RELAY_URL}${RELAY_DIRECTORY_PATH}/goblin`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${token}` },
+      body: JSON.stringify({ ...ask, stream: true })
+    })
+    if (!res.ok || !res.body) {
+      const parsed = (await res.json().catch(() => null)) as { error?: string } | null
+      return { ok: false, error: parsed?.error ?? `Relay request failed (${res.status}).` }
+    }
+    const reader = res.body.getReader()
+    const decoder = new TextDecoder()
+    let buffer = ''
+    let reply = ''
+    let end: GoblinReply | null = null
+    let error: string | null = null
+    const read = (line: string): void => {
+      if (!line.trim()) return
+      const event = JSON.parse(line) as { t: 'text'; text: string } | { t: 'done'; left: number | null; proposals?: GoblinReply['proposals'] } | { t: 'error'; error: string }
+      if (event.t === 'text') {
+        reply += event.text
+        onText(event.text)
+      } else if (event.t === 'done') end = { reply: reply.trim(), left: event.left, proposals: event.proposals ?? [] }
+      else error = event.error
+    }
+    for (;;) {
+      const { done, value } = await reader.read()
+      if (value) buffer += decoder.decode(value, { stream: true })
+      const lines = buffer.split('\n')
+      buffer = lines.pop() ?? ''
+      lines.forEach(read)
+      if (done) break
+    }
+    read(buffer)
+    if (error) return { ok: false, error }
+    if (!end) return { ok: false, error: 'The goblin lost its train of thought. Try again?' }
+    const finished: GoblinReply = end
+    return { ok: true, data: { ...finished, reply: finished.reply || 'Goblin drafted this for you, boss. Have a look.' } }
+  } catch {
+    return { ok: false, error: 'Relay unavailable.' }
+  }
+}
+
+export function goblinUsage(token: string): Promise<ClientResult<GoblinUsage>> {
+  return call('/goblin-usage', 'GET', token)
 }
 
 export function markNotificationRead(token: string, id: string): Promise<ClientResult<{ ok: true }>> {

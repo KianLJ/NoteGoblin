@@ -61,6 +61,7 @@ import type { BestiaryMonster } from '../../data/bestiary'
 import type { SessionDeck } from '@shared/sessionDeck'
 import { Button } from '../../ui/Button'
 import { GoblinButton, useGoblinOn } from '../goblin/GoblinPanel'
+import { useLinkRename } from './LinkRenamePrompt'
 
 /** A scene's box in its session's collection. */
 // Room for the scene's cues at the top and still a good stretch of writing space under them.
@@ -347,6 +348,13 @@ export function CampaignWorkspace({
     duplicateNote,
     duplicateFolder
   } = workspace
+  // Renaming a note others link to asks whether those links should follow.
+  const linkRename = useLinkRename(notes, saveNote)
+  function renameNote(noteId: string, title: string): void {
+    const old = notes?.find((n) => n.id === noteId)?.title
+    saveNote(noteId, { title })
+    if (old !== undefined) linkRename.offer(noteId, old, title)
+  }
 
   /** Loads a note into a note's box — the active one unless `from` says which — keeping where that box sits; or reveals the note's own box if it's open already. */
   function navigate(noteId: string, from: string | null = workspace.activeId): void {
@@ -384,7 +392,7 @@ export function CampaignWorkspace({
         }}
         onImportNote={(visibility, title, body, folderId) => createNote(visibility, folderId, title, body, false)}
         onCreateFolder={(visibility, name, parentFolderId) => createFolder(visibility, name, parentFolderId)}
-        onRenameNote={(noteId, title) => saveNote(noteId, { title })}
+        onRenameNote={renameNote}
         onTogglePinNote={(noteId, pinned) => saveNote(noteId, { pinned })}
         onDeleteNote={deleteNote}
         onRenameFolder={renameFolder}
@@ -512,6 +520,12 @@ export function CampaignWorkspace({
             onNavigateToNote={(id) => navigate(id, note.id)}
             onOpenInNewTab={openInNewBox}
             onCreateAndLinkNote={(title) => createNote(note.visibility, null, title)}
+            onTitleChanged={(oldTitle, newTitle) => linkRename.offer(note.id, oldTitle, newTitle)}
+            goblin={{
+              role: 'dm',
+              hooks: { sessionId: hostedSessionId ?? null, campaign: campaign ? { id: campaign.id, createNote: (title, body) => createNote('dm', null, title, body, true) } : undefined },
+              partyLevels: knownSheets.map((k) => k.sheet.classes.reduce((sum, cl) => sum + cl.level, 0) || 1)
+            }}
           />
         )
       })
@@ -592,6 +606,7 @@ export function CampaignWorkspace({
 
   return (
     <div ref={rootRef} style={{ position: 'relative', display: 'flex', flex: 1, minHeight: 0 }}>
+      {linkRename.dialog}
       <QuickSearch
         open={searchOpen}
         onClose={() => setSearchOpen(false)}
@@ -688,6 +703,24 @@ export function CampaignWorkspace({
               openNote={activeNote}
               sheets={knownSheets.map((k) => k.sheet)}
               onOpenMonster={(m) => openMonster(m)}
+              hooks={{
+                sessionId: hostedSessionId ?? null,
+                addToNote: activeNote ? (text) => void saveNote(activeNote.id, { bodyMarkdown: `${activeNote.bodyMarkdown.trimEnd()}\n\n${text}` }) : undefined,
+                campaign: campaign ? { id: campaign.id, createNote: (title, body) => createNote('dm', null, title, body, true) } : undefined
+              }}
+              recap={() => {
+                // The session played last: the newest one with a scene shown, else the newest one.
+                const decks = [...decksApi.decks].sort((x, y) => y.updatedAt.localeCompare(x.updatedAt))
+                const deck = decks.find((d) => d.scenes.some((sc) => sc.revealed)) ?? decks[0]
+                if (!deck) return null
+                const text = deck.scenes
+                  .map((sc) => notes?.find((n) => n.id === sc.noteId))
+                  .filter((n): n is NonNullable<typeof n> => !!n)
+                  // Lines starting "::" are the DM's own; a recap is for sharing.
+                  .map((n) => `## ${n.title}\n${n.bodyMarkdown.split('\n').filter((l) => !l.trimStart().startsWith('::')).join('\n').trim()}`)
+                  .join('\n\n')
+                return text.trim() ? { title: deck.title, text } : null
+              }}
             />
           ) : undefined
         }

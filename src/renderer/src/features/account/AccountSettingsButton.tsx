@@ -1,3 +1,4 @@
+import { GoblinUsagePanel } from '../goblin/GoblinUsage'
 import { setClassicLayout, useClassicLayout } from '../classic/classicLayout'
 import { setGoblinOn, useGoblinOn } from '../goblin/GoblinPanel'
 import { GoblinLoader } from '../../ui/GoblinLoader'
@@ -501,7 +502,7 @@ function SettingsWindow({ initialSection, onClose }: { initialSection: SettingsS
                 <label className="st-row st-row--click">
                   <span className="st-row-text">
                     <strong>Goblin assistant</strong>
-                    <small>A small chat box for DMs: spell, monster and rule questions, and a nudge when you're stuck. 30 questions a day.</small>
+                    <small>A small chat box for DMs: spell, monster and rule questions, and a nudge when you're stuck.</small>
                   </span>
                   <Switch checked={goblinOn} onChange={setGoblinOn} label="Goblin assistant" />
                 </label>
@@ -708,6 +709,7 @@ function SettingsWindow({ initialSection, onClose }: { initialSection: SettingsS
             </>
           ) : current.id === 'admin' ? (
             <div className="st-group">
+              <GoblinUsagePanel />
               {adminAccounts === null ? (
                 <GoblinLoader label="Loading accounts" />
               ) : adminAccounts.length === 0 ? (

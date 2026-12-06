@@ -374,6 +374,7 @@ let planStore: SessionPlan[] = [
 ]
 const planView = (p: SessionPlan): PlanView => ({ ...p, members: [p.ownerId, ...p.memberIds].map((id) => ({ userId: id, username: planUsers[id] ?? id, busy: planBusy[id] ?? [] })) })
 const plannerState = (): PlannerState => ({ myBusy: planBusy.me, friendsBusy: { f1: planBusy.f1, f2: planBusy.f2, f3: planBusy.f3, f4: planBusy.f4 }, plans: planStore.filter((p) => p.ownerId === 'me' || p.memberIds.includes('me')).map(planView) })
+const goblinTextListeners = new Set<(id: string, text: string) => void>()
 const plannerApi = {
   get: async () => ({ ok: true, data: plannerState() }),
   setBusy: async (busy: BusyBlock[]) => {
@@ -426,17 +427,41 @@ const plannerApi = {
 
 const relayApi = {
   planner: plannerApi,
-  // The goblin answers after a moment with a made-up reply, to see the chat without the relay.
-  askGoblin: async () => {
-    await new Promise((r) => setTimeout(r, 1200))
-    return {
-      ok: true,
-      data: {
-        reply: 'Fair, but it bites. One **Young Green Dragon** (CR 8) is a **Hard** fight for four level-5s.\n\n- Its **poison breath** recharges on a 5–6, so expect it twice.\n- It flies: give the party cover or a ceiling.\n\nWhere in its lair could they break line of sight?',
-        left: 27
+  // The goblin streams a made-up reply after a moment (and proposes a fight), to see the chat without the relay.
+  askGoblin: async (ask: { id?: string; mode?: string }) => {
+    await new Promise((r) => setTimeout(r, 900))
+    if (ask.mode === 'scan')
+      return {
+        ok: true,
+        data: {
+          reply: '',
+          left: 27,
+          proposals: [
+            {
+              tool: 'report_findings',
+              input: {
+                findings: [
+                  { quote: 'water has crept into the burial halls', kind: 'gap', tip: 'Wet halls, boss! What does the water hide or block? A DC for the slippery steps, maybe?', replacement: 'water has crept into the burial halls (DC 12 Dexterity to cross the slick steps)' },
+                  { quote: 'Beneath the old chapel', kind: 'encounter', tip: 'A crypt with no guards? Goblin smells a fight here.', encounter: { title: 'Crypt guardians', monsters: [{ name: 'Goblin', count: 3 }, { name: 'Ogre', count: 1 }] } },
+                  { quote: 'the priest who sealed it', kind: 'quest', tip: 'Who sealed it? Could be a quest.', quest: { title: 'Who sealed the crypt?', detail: 'Find the priest.' } }
+                ]
+              }
+            }
+          ]
+        }
       }
+    const reply = 'Fair, but it bites. One **Young Green Dragon** (CR 8) is a **Hard** fight for four level-5s.\n\n- Its **poison breath** (12d6) recharges on a 5–6, so expect it twice.\n- It flies: give the party cover or a ceiling.\n\nWhere in its lair could they break line of sight?'
+    for (const piece of reply.match(/.{1,12}/gs) ?? []) {
+      goblinTextListeners.forEach((l) => l(ask.id ?? '', piece))
+      await new Promise((r) => setTimeout(r, 40))
     }
+    return { ok: true, data: { reply, left: 27, proposals: [{ tool: 'propose_encounter', input: { title: 'Swamp ambush', monsters: [{ name: 'Goblin', count: 4 }, { name: 'Ogre', count: 1 }], tactics: 'Goblins hide in the reeds; the ogre wades in on round two.' } }] } }
   },
+  onGoblinText: (callback: (id: string, text: string) => void) => {
+    goblinTextListeners.add(callback)
+    return () => goblinTextListeners.delete(callback)
+  },
+  goblinUsage: async () => ({ ok: true, data: { month: '2026-12', spentMicro: 412_000, capMicro: 5_000_000, dailyAsks: 30, users: [{ username: 'kyonk', asks: 41, micro: 301_000 }, { username: 'sam', asks: 12, micro: 111_000 }] } }),
   onPlannerChanged: () => () => {},
   status: async () => 'connected',
   myUserId: async () => 'me',

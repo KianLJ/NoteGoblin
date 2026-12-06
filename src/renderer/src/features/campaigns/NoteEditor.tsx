@@ -17,6 +17,8 @@ import { loadSavedEncounters, type SavedEncounter } from '../../data/savedEncoun
 import { SceneCues } from './SceneCues'
 import type { SessionScene } from '@shared/sessionDeck'
 import { useMyUserId } from '../account/avatar'
+import { GoblinFace, useGoblinOn } from '../goblin/GoblinPanel'
+import { useNoteScan, type GoblinNoteOptions } from '../goblin/GoblinScan'
 
 // The Codex's code loads the first time the picker opens.
 const Bestiary = lazy(() => import('../bestiary/Bestiary').then((m) => ({ default: m.Bestiary })))
@@ -40,6 +42,10 @@ interface NoteEditorProps {
   readOnly?: boolean
   /** True only for a player connected to a live campaign — hides "Import from Codex" (the only thing it can ever insert is a monster statblock, see Bestiary.tsx's onPick prop), for the same reason the main Codex browser hides Monsters for them. Never true for the DM. */
   hideMonsters?: boolean
+  /** Lets the goblin read this note (a button in the toolbar): who's asking, and where its proposals land. Omit for no button. */
+  goblin?: GoblinNoteOptions
+  /** The title was changed and the field left: from what, to what (so links to the old title can be offered an update). */
+  onTitleChanged?: (oldTitle: string, newTitle: string) => void
 }
 
 const AUTOSAVE_DELAY_MS = 700
@@ -81,7 +87,9 @@ export function NoteEditor({
   onOpenInNewTab,
   onCreateAndLinkNote,
   readOnly,
-  hideMonsters
+  hideMonsters,
+  goblin,
+  onTitleChanged
 }: NoteEditorProps): JSX.Element {
   const [title, setTitle] = useState(note.title)
   const [body, setBody] = useState(note.bodyMarkdown)
@@ -94,6 +102,7 @@ export function NoteEditor({
   const editorRef = useRef<MarkdownLiveEditorHandle>(null)
   const titleInputRef = useRef<HTMLInputElement>(null)
   const titleFocusedRef = useRef(false)
+  const titleAtFocusRef = useRef(note.title)
   const linkPickerRef = useRef<HTMLDivElement>(null)
   const knownTitlesRef = useRef<Set<string>>(new Set())
   // Notes that link here — only ever ones you can see, since `notes` is already just those.
@@ -127,6 +136,22 @@ export function NoteEditor({
   const sceneDeck = note.sceneDeckId ? sceneDecks.find((d) => d.id === note.sceneDeckId) : undefined
   const sceneIndex = sceneDeck ? sceneDeck.scenes.findIndex((s) => s.noteId === note.id) : -1
   const scene = sceneIndex >= 0 ? sceneDeck!.scenes[sceneIndex] : undefined
+
+  // The goblin's read of this note; a session scene tells it where the scene sits in the plan.
+  const goblinOn = useGoblinOn()
+  const scan = useNoteScan({
+    editor: editorRef,
+    goblin,
+    title,
+    scene: sceneDeck && scene
+      ? `This note is scene ${sceneIndex + 1} of ${sceneDeck.scenes.length} in the session plan "${sceneDeck.title || 'Untitled session'}".${
+          scene.encounterIds.length
+            ? ` Fights set for it: ${scene.encounterIds.map((id) => savedEncounters.find((e) => e.id === id)?.name ?? 'a saved fight').join(', ')}.`
+            : ' No fight is set for it.'
+        }`
+      : undefined,
+    otherTitles: notes.filter((n) => n.id !== note.id).map((n) => n.title || 'Untitled')
+  })
 
   function updateScene(patch: Partial<Pick<SessionScene, 'encounterIds' | 'music' | 'autoMusic' | 'autoEncounter' | 'visibility' | 'hiddenNotice' | 'hiddenLabel'>>): void {
     if (!sceneDeck || sceneIndex < 0) return
@@ -351,10 +376,13 @@ export function NoteEditor({
           }}
           onFocus={() => {
             titleFocusedRef.current = true
+            titleAtFocusRef.current = title
           }}
           onBlur={() => {
             titleFocusedRef.current = false
-            if (!readOnly) onSave({ title })
+            if (readOnly) return
+            onSave({ title })
+            if (title.trim() !== titleAtFocusRef.current.trim()) onTitleChanged?.(titleAtFocusRef.current, title)
           }}
           style={{
             border: 'none',
@@ -457,6 +485,19 @@ export function NoteEditor({
             <div style={{ width: 1, height: 22, background: 'var(--border-subtle)', margin: '0 4px' }} />
           </>
         )}
+        {goblin && goblinOn && !readOnly && (
+          <ToolbarButton
+            title={scan.busy ? 'The goblin is reading…' : 'Goblin, scan this note'}
+            onClick={() => {
+              setMode('write')
+              void scan.scan()
+            }}
+          >
+            <span className={scan.busy ? 'gb-scan-face gb-scan-face--busy' : 'gb-scan-face'}>
+              <GoblinFace size={18} />
+            </span>
+          </ToolbarButton>
+        )}
         <ToolbarButton
           title={mode === 'write' ? 'Preview' : 'Back to editing'}
           onClick={() => setMode((m) => (m === 'write' ? 'preview' : 'write'))}
@@ -464,6 +505,9 @@ export function NoteEditor({
           {mode === 'write' ? <EyeIcon /> : <PencilIcon />}
         </ToolbarButton>
       </div>
+
+      {scan.bar}
+      {scan.popover}
 
       <div style={{ flex: 1, minHeight: 0, display: mode === 'write' ? 'block' : 'none' }}>
         <MarkdownLiveEditor
@@ -480,6 +524,7 @@ export function NoteEditor({
           players={players}
           viewer={viewer}
           readOnly={readOnly}
+          onGoblinMark={scan.onMark}
           insertMenu={[
             { label: 'Image…', onSelect: () => void handleInsertImage() },
             { label: 'Link to a note…', onSelect: () => setLinkPickerOpen(true) },

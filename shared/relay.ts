@@ -87,14 +87,32 @@ export interface GoblinTurn {
 }
 /** One ask: the chat so far (ending on the DM's question), and what the app looked up for it. 'stuck' asks about the open note. */
 export interface GoblinAsk {
-  mode: 'ask' | 'stuck'
+  /** 'recap' (the DM's only) writes a "Previously…" from a session's notes; 'scan' reads one note and reports findings (as a report_findings proposal). */
+  mode: 'ask' | 'stuck' | 'recap' | 'scan'
   /** A player's goblin keeps monster secrets and only sees what the player's app shows them. */
   role: 'dm' | 'player'
   turns: GoblinTurn[]
   context: string
+  /** Names this ask, so the pieces of its reply (relay.onGoblinText) can be told apart as they arrive. */
+  id?: string
+}
+/** Something the goblin offers to do (a fight, a note, a quest, a reputation change) — nothing happens until the DM approves it. */
+export interface GoblinProposal {
+  tool: string
+  /** As the model wrote it: the app checks it before using any of it. */
+  input: unknown
 }
 /** The goblin's reply, and how many asks are left today (null: no daily limit, for the admin account). */
 export interface GoblinReply {
   reply: string
   left: number | null
+  proposals?: GoblinProposal[]
+}
+/** The admin's view of the goblin's spending this month, in millionths of a dollar. */
+export interface GoblinUsage {
+  month: string
+  spentMicro: number
+  capMicro: number
+  dailyAsks: number
+  users: Array<{ username: string; asks: number; micro: number }>
 }

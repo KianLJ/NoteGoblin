@@ -181,7 +181,8 @@ handle('relay:friends:accept', (userId: unknown) =>
 )
 handle('relay:friends:decline', (userId: unknown) => withSession(async (t) => done(await relayClient.respondToRequest(t, String(userId), false))))
 handle('relay:friends:remove', (userId: unknown) => withSession(async (t) => done(await relayClient.removeFriend(t, String(userId)))))
-handle('relay:goblin:ask', (ask: unknown) => withSession((t) => relayClient.askGoblin(t, ask as GoblinAsk)))
+handle('relay:goblin:ask', (ask: unknown) => withSession((t) => relayClient.askGoblin(t, ask as GoblinAsk, (text) => emit('relay:goblin:text', (ask as GoblinAsk).id ?? '', text))))
+handle('relay:goblin:usage', () => withSession((t) => relayClient.goblinUsage(t)))
 handle('relay:notifications:list', () => withSession((t) => relayClient.getNotifications(t)))
 handle('relay:notifications:mark-read', (id: unknown) =>
   withSession(async (t) => {

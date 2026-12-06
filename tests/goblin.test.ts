@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { costMicro, readGoblinRequest, systemFor } from '../relay/src/goblin'
 import { homebrewText, lookUp, mentioned, questsText, type GoblinEntry, type GoblinMonster } from '../src/renderer/src/features/goblin/goblinContext'
+import { locate, readFindings, scanContext } from '../src/renderer/src/features/goblin/scanFindings'
 
 const monster = (name: string, xp: number): GoblinMonster =>
   ({ name, type: 'dragon', index: name, crNumeric: 8, xp, cr: '8', traits: [], actions: [{ name: 'Bite', desc: 'Hits hard.' }], reactions: [], legendary_actions: [] }) as GoblinMonster
@@ -26,7 +27,7 @@ describe('goblin requests', () => {
     expect(readGoblinRequest({ turns: [] })).toBeTypeOf('string')
     expect(readGoblinRequest({ turns: [{ role: 'user', text: 'hi' }, { role: 'assistant', text: 'yo' }] })).toBeTypeOf('string')
     const ok = readGoblinRequest({ mode: 'nonsense', turns: [{ role: 'assistant', text: 'x' }, { role: 'user', text: 'a'.repeat(5000) }], context: 3 })
-    expect(ok).toEqual({ mode: 'ask', role: 'dm', turns: [{ role: 'user', text: 'a'.repeat(2000) }], context: '' })
+    expect(ok).toEqual({ mode: 'ask', role: 'dm', turns: [{ role: 'user', text: 'a'.repeat(2000) }], context: '', stream: false })
   })
 
   it('prices Haiku 5.5 in millionths of a dollar', () => {
@@ -81,5 +82,55 @@ describe('the goblin and homebrew', () => {
     const text = homebrewText('How tough is a Bog Hag?', pool, true)
     expect(text).not.toContain('Bog Hag')
     expect(text).toContain('Hexblade Knight (class)')
+  })
+})
+
+describe('goblin note scan', () => {
+  it('lets the DM and players scan, with room for a whole note', () => {
+    const ask = readGoblinRequest({ mode: 'scan', role: 'player', turns: [{ role: 'user', text: 'Goblin, scan this note.' }], context: 'x'.repeat(20_000) })
+    expect(typeof ask === 'object' && ask.mode).toBe('scan')
+    expect(typeof ask === 'object' && ask.context.length).toBe(20_000)
+    expect(systemFor({ mode: 'scan', role: 'dm' })).toContain('report_findings')
+    expect(systemFor({ mode: 'scan', role: 'player' })).toContain('Never add monster or creature information')
+  })
+
+  it('keeps well-formed findings, and gives a player no fight or quest to make', () => {
+    const proposals = [
+      {
+        tool: 'report_findings',
+        input: {
+          findings: [
+            { quote: 'the ogre', kind: 'encounter', tip: 'Pick some ogres.', encounter: { title: 'Ogre fight', monsters: [{ name: 'Ogre', count: 2 }] } },
+            { quote: 'Mira owes', kind: 'quest', tip: 'Make it a quest.', quest: { title: 'Mira’s debt', detail: 'Collect it.' } },
+            { quote: '', kind: 'gap', tip: 'No quote, dropped.' },
+            { quote: 'DC', kind: 'weird', tip: 'Unknown kinds become gaps.', replacement: 'DC 15' }
+          ]
+        }
+      }
+    ]
+    const dm = readFindings(proposals, 'dm')
+    expect(dm.map((f) => f.kind)).toEqual(['encounter', 'quest', 'gap'])
+    expect(dm[0].proposal?.tool).toBe('propose_encounter')
+    expect(dm[1].proposal?.tool).toBe('add_quest')
+    expect(dm[2].replacement).toBe('DC 15')
+    const player = readFindings(proposals, 'player')
+    expect(player.map((f) => f.kind)).toEqual(['gap', 'quest', 'gap'])
+    expect(player.every((f) => !f.proposal)).toBe(true)
+    expect(readFindings(undefined, 'dm')).toEqual([])
+  })
+
+  it('finds the quoted words in the note, even through markdown and different spacing', () => {
+    const doc = 'The party meets **Mira   Thorn** at the inn.\nA DC check follows.'
+    expect(locate(doc, 'at the inn')).toEqual({ from: doc.indexOf('at the inn'), to: doc.indexOf('at the inn') + 10 })
+    const r = locate(doc, '"mira thorn"')!
+    expect(doc.slice(r.from, r.to)).toBe('Mira   Thorn')
+    expect(locate(doc, 'not in the note')).toBeNull()
+  })
+
+  it('tells the goblin about the note, its scene and the other notes', () => {
+    const text = scanContext({ title: 'Ambush', body: 'Bandits wait.', role: 'dm', scene: 'This note is scene 2 of 5.', otherTitles: ['Mira'] })
+    expect(text).toContain('"Ambush"')
+    expect(text).toContain('scene 2 of 5')
+    expect(text).toContain('Other notes in this campaign: Mira.')
   })
 })

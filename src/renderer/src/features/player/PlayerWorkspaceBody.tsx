@@ -41,6 +41,7 @@ import { Button } from '../../ui/Button'
 import type { PlayerWorkspace, PlayerTabRef } from './usePlayerWorkspace'
 import type { CharacterSheet } from '@shared/ipc'
 import { GoblinButton, useGoblinOn } from '../goblin/GoblinPanel'
+import { useLinkRename } from '../campaigns/LinkRenamePrompt'
 
 interface PlayerWorkspaceBodyProps {
   workspace: PlayerWorkspace
@@ -109,6 +110,17 @@ export function PlayerWorkspaceBody({
     deleteOfflineCampaign,
     campaignPacks
   } = workspace
+  // Renaming a note others link to asks whether those links should follow, in the notes you can edit.
+  const linkRename = useLinkRename(
+    notes,
+    saveNote,
+    (n) => n.visibility === 'private' || (!isOffline && !n.sceneDeckId && (n.authorUserId === myUserId || n.editorUserIds.includes(myUserId ?? '')))
+  )
+  function renameNote(noteId: string, title: string): void {
+    const old = notes?.find((n) => n.id === noteId)?.title
+    saveNote(noteId, { title })
+    if (old !== undefined) linkRename.offer(noteId, old, title)
+  }
   const [rootLayout, setRootLayout, rootNav] = useCanvasLayout('player')
   // Shared collections need the DM's app, so only while at their table; open, one is the canvas showing.
   const shared = useSharedCollection({ mode: 'player', campaignId: sessionId && !isOffline ? (activeCampaign?.id ?? null) : null, sessionId, isDm: false, rootLayout, setRootLayout, rootNav, canvasRef })
@@ -230,7 +242,7 @@ export function PlayerWorkspaceBody({
         onCreateNote={createNote}
         onImportNote={(visibility, title, body, folderId) => createNote(visibility, folderId, title, body, false)}
         onCreateFolder={createFolder}
-        onRenameNote={(noteId, title) => saveNote(noteId, { title })}
+        onRenameNote={renameNote}
         onTogglePinNote={(noteId, pinned) => saveNote(noteId, { pinned })}
         onDeleteNote={deleteNote}
         onRenameFolder={renameFolder}
@@ -392,10 +404,12 @@ export function PlayerWorkspaceBody({
               (note.authorUserId !== myUserId && !note.editorUserIds.includes(myUserId ?? '')))
             }
             hideMonsters={!!sessionId}
+            goblin={{ role: 'player', hooks: { sessionId: sessionId ?? null }, partyLevels: [] }}
             onSave={(patch) => saveNote(note.id, patch)}
             onNavigateToNote={(id) => navigate(id, ref)}
             onOpenInNewTab={(id) => open({ kind: 'note', id })}
             onCreateAndLinkNote={(linkTitle) => createNote(note.visibility, null, linkTitle)}
+            onTitleChanged={(oldTitle, newTitle) => linkRename.offer(note.id, oldTitle, newTitle)}
           />
         )
       })
@@ -480,6 +494,7 @@ export function PlayerWorkspaceBody({
 
   return (
     <div ref={rootRef} style={{ position: 'relative', display: 'flex', flex: 1, minHeight: 0 }}>
+      {linkRename.dialog}
       <QuickSearch
         open={searchOpen}
         onClose={() => setSearchOpen(false)}
@@ -564,6 +579,7 @@ export function PlayerWorkspaceBody({
               partyLevels={[]}
               openNote={activeNote}
               sheets={lastActiveCharacter ? [lastActiveCharacter] : []}
+              hooks={{ sessionId: sessionId ?? null }}
               onOpenMonster={() => {}}
               player={{
                 // Only the quests the DM has shown the party (the host sends a player no others).

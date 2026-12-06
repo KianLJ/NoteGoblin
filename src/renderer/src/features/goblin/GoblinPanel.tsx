@@ -1,17 +1,19 @@
 import { playUi } from '../audio/uiSounds'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import type { GoblinTurn } from '@shared/relay'
+import type { GoblinProposal, GoblinTurn } from '@shared/relay'
 import type { Quest } from '@shared/quests'
 import type { CharacterSheetData } from '@shared/dnd5e'
 import { codexEntries } from '@shared/content/codexContent'
 import { registryForPacks } from '@shared/content/migrate'
 import type { ContentPack } from '@shared/content/schema'
-import { getActivePacks, packsForSheet } from '@shared/content/sheet'
+import { deriveSheet, getActivePacks, packsForSheet } from '@shared/content/sheet'
 import { srdPack } from '@shared/content/srd'
 import { formatCr, type BestiaryMonster } from '../../data/bestiary'
 import { useAllMonsters } from '../../data/useAllMonsters'
 import { renderNoteMarkdown } from '../../markdown'
-import { homebrewText, lookUp, noteText, questsText } from './goblinContext'
+import { useEncounter } from '../combat/encounterStore'
+import { ProposalCard, ReplyActions, type GoblinHooks } from './GoblinExtras'
+import { candidatesText, characterText, combatText, homebrewText, lookUp, noteText, partyText, questsText, wantsFight, type GoblinCharacter } from './goblinContext'
 import './goblin.css'
 
 /** The goblin assistant setting (Settings → Appearance): whether its box is offered at all. Per device, on by default. */
@@ -49,7 +51,35 @@ export function useGoblinOn(): boolean {
 interface Line extends GoblinTurn {
   /** Creatures the question named, shown under the goblin's reply. */
   monsters?: BestiaryMonster[]
+  /** What the goblin offered to make, for the DM to approve. */
+  proposals?: GoblinProposal[]
+  /** Still arriving. */
+  streaming?: boolean
 }
+
+type Sheet = CharacterSheetData & { name?: string }
+
+/** A sheet boiled down for the goblin, its numbers worked out by the app (AC, max HP) rather than guessed. */
+function goblinCharacter(sheet: Sheet): GoblinCharacter | null {
+  try {
+    const d = deriveSheet(sheet).derived
+    return {
+      name: sheet.name ?? '',
+      species: sheet.race,
+      classes: sheet.classes.map((c) => ({ name: c.className, level: c.level, subclass: c.subclass })),
+      hp: { current: sheet.currentHp, max: d.maxHp, temp: sheet.tempHp ?? 0 },
+      ac: d.armorClass,
+      slots: sheet.spellSlots ?? {},
+      spells: (sheet.spells ?? []).map((s) => ({ name: s.name, level: s.level })),
+      features: (sheet.features ?? []).map((f) => f.name).filter(Boolean),
+      conditions: (sheet.activeConditions ?? []).map((c) => `${c.id}${c.level ? ` ${c.level}` : ''}`)
+    }
+  } catch {
+    return null
+  }
+}
+
+const RECAP_QUESTION = 'Write me a recap of last session.'
 
 const STUCK_QUESTION = 'I’m stuck on this note. What should I be thinking about?'
 const EXAMPLES = [
@@ -167,7 +197,7 @@ function wordsOf(text: string): string[] {
  * A goblin reply. A new one (`typing`) is written out a word at a time, like it's being said, rather than landing as a
  * wall of text; a click on it shows the rest at once. Older ones, and everything with reduced motion on, show whole.
  */
-function Reply({ text, typing, onGrow, onDone }: { text: string; typing: boolean; onGrow: () => void; onDone: () => void }): JSX.Element {
+function Reply({ text, typing, streaming, onGrow, onDone }: { text: string; typing: boolean; streaming?: boolean; onGrow: () => void; onDone: () => void }): JSX.Element {
   const words = useMemo(() => wordsOf(text), [text])
   const [count, setCount] = useState(() => (typing && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : words.length))
   const shown = typing ? count : words.length
@@ -175,12 +205,13 @@ function Reply({ text, typing, onGrow, onDone }: { text: string; typing: boolean
   useEffect(() => {
     if (!typing) return
     if (count >= words.length) {
-      onDone()
+      // Caught up with a reply that's still arriving: wait for more.
+      if (!streaming) onDone()
       return
     }
     const timer = setTimeout(() => setCount((c) => c + 1), WORD_MS)
     return () => clearTimeout(timer)
-  }, [typing, count, words.length, onDone])
+  }, [typing, streaming, count, words.length, onDone])
 
   useEffect(() => {
     onGrow()
@@ -279,9 +310,15 @@ export function GoblinPanel({
   openNote,
   onOpenMonster,
   player,
-  sheets = []
+  sheets = [],
+  hooks = { sessionId: null },
+  recap
 }: {
   partyLevels: number[]
+  /** Where replies can roll, add to the open note, and (the DM's) put what the goblin proposes. */
+  hooks?: GoblinHooks
+  /** The DM's last session, as its notes' text, for a "Previously…" recap. */
+  recap?: () => { title: string; text: string } | null
   /** The characters whose own homebrew packs the goblin should know, as well as the campaign's. */
   sheets?: CharacterSheetData[]
   openNote: { title: string; bodyMarkdown: string } | null
@@ -293,11 +330,11 @@ export function GoblinPanel({
   player?: { quests: () => Promise<Quest[]> }
 }): JSX.Element {
   const { monsters } = useAllMonsters()
+  const [combat] = useEncounter()
   const [lines, setLines] = useState<Line[]>([])
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const [left, setLeft] = useState<number | null>(null)
   const [examples, setExamples] = useState(() => pickExamples(!!player))
   const endRef = useRef<HTMLDivElement>(null)
   // The reply being written out right now, by its place in `lines`.
@@ -313,36 +350,68 @@ export function GoblinPanel({
     scrollDown()
   }, [lines, busy, scrollDown])
 
-  async function send(question: string, mode: 'ask' | 'stuck'): Promise<void> {
+  async function send(question: string, mode: 'ask' | 'stuck' | 'recap'): Promise<void> {
     if (busy || !question.trim()) return
+    const characters = sheets.map(goblinCharacter).filter((c): c is GoblinCharacter => !!c)
     let found: { context: string; monsters: BestiaryMonster[] }
     if (player) {
-      // Spells and rules only, then what the player can already see: their open note and the party's quests.
+      // Spells and rules only, then what the player can already see: their character, open note and the party's quests.
       const quests = await player.quests().catch(() => [])
-      const parts = [mode === 'ask' ? lookUp(question, [], partyLevels).context : '', homebrewText(question, homebrewEntries(sheets), true), openNote ? noteText(openNote.title, openNote.bodyMarkdown, 'player') : '', questsText(quests)]
+      const parts = [
+        characters[0] ? characterText(characters[0]) : '',
+        mode === 'ask' ? lookUp(question, [], partyLevels).context : '',
+        homebrewText(question, homebrewEntries(sheets), true),
+        openNote ? noteText(openNote.title, openNote.bodyMarkdown, 'player') : '',
+        questsText(quests)
+      ]
       found = { context: parts.filter(Boolean).join('\n\n'), monsters: [] }
+    } else if (mode === 'recap') {
+      const session = recap?.()
+      if (!session) {
+        setError('Nothing to recap yet: a session needs scenes with notes in them.')
+        return
+      }
+      found = { context: `Session "${session.title}":\n${session.text}`, monsters: [] }
     } else if (mode === 'stuck') found = { context: openNote ? noteText(openNote.title, openNote.bodyMarkdown) : '', monsters: [] }
     else {
       const base = lookUp(question, monsters, partyLevels)
-      found = { context: [base.context, homebrewText(question, homebrewEntries(sheets), false)].filter(Boolean).join('\n\n'), monsters: base.monsters }
+      const parts = [
+        partyText(characters),
+        combatText(combat, monsters, partyLevels),
+        base.context,
+        wantsFight(question) ? candidatesText(monsters, partyLevels) : '',
+        homebrewText(question, homebrewEntries(sheets), false)
+      ]
+      found = { context: parts.filter(Boolean).join('\n\n'), monsters: base.monsters }
     }
     const history: Line[] = [...lines, { role: 'user', text: question.trim() }]
     setLines(history)
     setDraft('')
     setError(null)
     setBusy(true)
-    const result = await window.goblin.relay.askGoblin({ mode, role: player ? 'player' : 'dm', turns: history.map(({ role, text }) => ({ role, text })), context: found.context })
+    // The reply arrives in pieces: the first starts its line, the rest grow it.
+    const id = crypto.randomUUID()
+    const stop = window.goblin.relay.onGoblinText((from, text) => {
+      if (from !== id) return
+      setTypingAt(history.length)
+      setLines((now) => {
+        const last = now[now.length - 1]
+        return last?.streaming ? [...now.slice(0, -1), { ...last, text: last.text + text }] : [...now, { role: 'assistant', text, streaming: true }]
+      })
+    })
+    const result = await window.goblin.relay.askGoblin({ id, mode, role: player ? 'player' : 'dm', turns: history.map(({ role, text }) => ({ role, text })), context: found.context })
+    stop()
     setBusy(false)
     if (!result.ok) {
       setError(result.error)
       // The question stays in the box to send again.
       setLines(lines)
+      setTypingAt(null)
       setDraft(question)
       return
     }
-    setLeft(result.data.left)
     setTypingAt(history.length)
-    setLines([...history, { role: 'assistant', text: result.data.reply, monsters: found.monsters }])
+    setLines([...history, { role: 'assistant', text: result.data.reply, monsters: found.monsters, proposals: result.data.proposals }])
   }
 
   return (
@@ -353,7 +422,7 @@ export function GoblinPanel({
         </span>
         <span className="gb-gob-head-text">
           <strong>The Goblin</strong>
-          <small>{left === null ? (player ? 'Rules, quests and nudges' : 'Rules, monsters and nudges') : `${left} question${left === 1 ? '' : 's'} left today`}</small>
+          <small>{player ? 'Rules, quests and nudges' : 'Rules, monsters and nudges'}</small>
         </span>
         {lines.length > 0 && (
           <button type="button" className="gb-gob-icon-btn" disabled={busy} onClick={() => {
@@ -399,7 +468,13 @@ export function GoblinPanel({
                 <GoblinFace size={18} />
               </span>
               <div className="gb-gob-bubble">
-                <Reply text={line.text} typing={typingAt === i} onGrow={scrollDown} onDone={doneTyping} />
+                <Reply text={line.text} typing={typingAt === i} streaming={line.streaming} onGrow={scrollDown} onDone={doneTyping} />
+                {typingAt !== i && !line.streaming && (
+                  <>
+                    {line.proposals?.map((p, j) => <ProposalCard key={j} proposal={p} hooks={hooks} monsters={monsters} partyLevels={partyLevels} />)}
+                    <ReplyActions text={line.text} hooks={hooks} />
+                  </>
+                )}
                 {typingAt !== i &&
                   line.monsters?.map((m) => (
                   <div key={m.name} className="gb-gob-card">
@@ -418,7 +493,7 @@ export function GoblinPanel({
             </div>
           )
         )}
-        {busy && (
+        {busy && !lines[lines.length - 1]?.streaming && (
           <div className="gb-gob-a">
             <span className="gb-gob-avatar">
               <GoblinFace size={18} />
@@ -440,6 +515,11 @@ export function GoblinPanel({
         <button type="button" className="gb-gob-stuck" disabled={busy || (!openNote && !player)} title={player ? 'Ideas for what to do next, from your quests and open note' : openNote ? `Questions about “${openNote.title || 'Untitled'}”` : 'Open a note first'} onClick={() => void send(player ? PLAYER_STUCK_QUESTION : STUCK_QUESTION, 'stuck')}>
           Stuck?
         </button>
+        {recap && !player && (
+          <button type="button" className="gb-gob-stuck" disabled={busy} title="A “Previously…” from your last session’s notes" onClick={() => void send(RECAP_QUESTION, 'recap')}>
+            Recap
+          </button>
+        )}
         <div className="gb-gob-field">
           <input value={draft} maxLength={1000} placeholder="Ask the goblin…" aria-label="Ask the goblin" onChange={(e) => setDraft(e.target.value)} disabled={busy} />
           <button type="submit" className="gb-gob-send" disabled={busy || !draft.trim()} aria-label="Ask">

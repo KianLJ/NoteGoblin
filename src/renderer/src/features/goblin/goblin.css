@@ -496,3 +496,207 @@
     animation: none;
   }
 }
+
+/* Under a finished reply: roll its dice, copy it, add it to the open note. */
+.gb-gob-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  margin-top: 6px;
+}
+
+.gb-gob-action {
+  padding: 2px 8px;
+  border: 1px solid color-mix(in srgb, var(--gob) 35%, var(--border-subtle));
+  border-radius: 999px;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.gb-gob-action:hover {
+  border-color: var(--gob);
+  color: var(--text-primary);
+}
+
+.gb-gob-action-done {
+  color: var(--gob);
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Something the goblin offered to make, waiting for the DM's yes. */
+.gb-gob-proposal {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px dashed color-mix(in srgb, var(--gob) 55%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--gob) 7%, transparent);
+}
+
+.gb-gob-proposal-kind {
+  color: var(--gob);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+.gb-gob-proposal ul {
+  margin: 0;
+  padding-left: 16px;
+  font-size: 12.5px;
+}
+
+.gb-gob-proposal small {
+  color: var(--text-muted);
+}
+
+.gb-gob-proposal p {
+  margin: 0;
+  font-size: 12.5px;
+}
+
+.gb-gob-proposal .gb-gob-card-open {
+  align-self: flex-start;
+}
+
+.gb-gob-proposal-error {
+  color: var(--danger, #c0533a);
+}
+
+/* The admin's spend view (Settings → Admin). */
+.gb-gob-usage-bar {
+  display: block;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--bg-surface-sunken, rgb(0 0 0 / 0.2));
+  overflow: hidden;
+}
+
+.gb-gob-usage-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--moss-500);
+}
+
+.gb-gob-usage-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12.5px;
+}
+
+.gb-gob-usage-list li {
+  display: flex;
+  justify-content: space-between;
+  padding: 2px 0;
+  color: var(--text-secondary);
+}
+
+/* A note's goblin button, the bar under its toolbar, and a find's card by its underline (GoblinScan.tsx). */
+.gb-scan-face {
+  display: flex;
+  color: color-mix(in srgb, var(--moss-400) 70%, var(--text-primary));
+}
+
+.gb-scan-face--busy {
+  animation: gb-gob-bob 0.9s ease-in-out infinite;
+}
+
+.gb-scan-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: var(--space-2);
+  padding: 6px 10px;
+  border: 1px dashed color-mix(in srgb, var(--moss-500) 55%, transparent);
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--moss-500) 7%, transparent);
+  font-size: 12.5px;
+}
+
+.gb-scan-bar--error {
+  border-color: color-mix(in srgb, var(--danger, #c0533a) 55%, transparent);
+  background: color-mix(in srgb, var(--danger, #c0533a) 7%, transparent);
+}
+
+.gb-scan-bar-text {
+  flex: 1;
+  min-width: 0;
+  color: var(--text-secondary, var(--text-primary));
+}
+
+.gb-scan-chip,
+.gb-scan-bar-clear,
+.gb-scan-dismiss {
+  padding: 2px 8px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.gb-scan-chip {
+  border-color: color-mix(in srgb, var(--moss-400) 60%, transparent);
+  color: color-mix(in srgb, var(--moss-400) 70%, var(--text-primary));
+}
+
+.gb-scan-chip:hover,
+.gb-scan-bar-clear:hover,
+.gb-scan-dismiss:hover {
+  background: var(--bg-sunken);
+}
+
+.gb-scan-pop {
+  position: fixed;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  border-color: color-mix(in srgb, var(--moss-500) 45%, var(--border-subtle));
+  box-shadow: var(--shadow-md);
+  --gob: var(--moss-500);
+}
+
+.gb-scan-pop .gb-gob-proposal-kind {
+  color: color-mix(in srgb, var(--moss-400) 70%, var(--text-primary));
+}
+
+.gb-scan-quote {
+  font-size: 12px;
+  font-style: italic;
+  color: var(--text-muted);
+}
+
+.gb-scan-tip,
+.gb-scan-fix {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.gb-scan-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gb-scan-face--busy {
+    animation: none;
+  }
+}

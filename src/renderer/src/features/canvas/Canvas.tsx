@@ -189,14 +189,20 @@ export const Canvas = forwardRef<CanvasHandle, CanvasProps>(function Canvas({ mo
   useEffect(() => {
     const el = viewportRef.current
     if (!el) return
+    // When the last trackpad pan event came. A pan that's under way keeps going when the pointer drifts onto a box.
+    let pannedAt = 0
     function onWheel(e: WheelEvent): void {
       const target = e.target as Element
-      // Over a box's insides (or the bottom row's popovers, like Dice) the wheel scrolls them instead.
-      if (target.closest('.gb-canvas-bottom') || (!e.ctrlKey && target.closest('[data-canvas-node-body]'))) return
-      e.preventDefault()
       const trackpad = isTrackpadWheel(e)
+      const panning = trackpad && !e.ctrlKey && e.timeStamp - pannedAt < 200
+      // Over a box's insides (or the bottom row's popovers, like Dice) the wheel scrolls them instead; maps zoom themselves.
+      if (!panning && (target.closest('.gb-canvas-bottom, [data-own-wheel]') || (!e.ctrlKey && target.closest('[data-canvas-node-body]')))) return
+      e.preventDefault()
+      // Capture phase: a box's own wheel handler (a map panning itself) doesn't get a pan that's passing over it.
+      if (panning) e.stopPropagation()
       // Two-finger scroll on a trackpad pans; a pinch (which arrives as Ctrl+wheel) or a mouse wheel zooms.
       if (trackpad && !e.ctrlKey) {
+        pannedAt = e.timeStamp
         const scale = getStoredFontScale()
         setVp((v) => ({ ...v, x: v.x - e.deltaX / scale, y: v.y - e.deltaY / scale }))
         return
@@ -204,8 +210,8 @@ export const Canvas = forwardRef<CanvasHandle, CanvasProps>(function Canvas({ mo
       const p = localPoint(e.clientX, e.clientY)
       setVp((v) => zoomAt(v, v.zoom * Math.exp(-e.deltaY * (trackpad ? 0.01 : 0.0025)), p.x, p.y))
     }
-    el.addEventListener('wheel', onWheel, { passive: false })
-    return () => el.removeEventListener('wheel', onWheel)
+    el.addEventListener('wheel', onWheel, { passive: false, capture: true })
+    return () => el.removeEventListener('wheel', onWheel, { capture: true })
   }, [localPoint])
 
   const pan = useRef<{ sx: number; sy: number; start: Viewport; pointerId: number } | null>(null)

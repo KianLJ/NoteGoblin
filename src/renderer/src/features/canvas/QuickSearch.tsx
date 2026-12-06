@@ -6,7 +6,7 @@ import type { PackMonster } from '../../data/packMonsters'
 import { formatCr } from '../../data/bestiary'
 import { FileIcon, StatblockIcon } from '../campaigns/icons'
 import type { Quest } from '@shared/quests'
-import { REP_KIND_LABEL, standingLabel, type RepEntry } from '@shared/reputation'
+import { REP_KIND_LABEL, standingLabel, tiersFor, type RepEntry, type RepTier } from '@shared/reputation'
 import type { WorldMapDoc } from '@shared/worldMap'
 import { focusMapPin } from '../campaigns/WorldMap'
 import { TOOL_ICONS } from './toolIcons'
@@ -91,11 +91,17 @@ function SearchBody({ onClose, notes, tools, onOpenMonster, quests, onOpenPage }
   }, [quests?.campaignId, quests?.sessionId])
   // The people and powers, and the maps' pins, read alongside the quests.
   const [people, setPeople] = useState<RepEntry[]>([])
+  const [peopleTiers, setPeopleTiers] = useState<RepTier[] | undefined>(undefined)
   const [maps, setMaps] = useState<WorldMapDoc[]>([])
   useEffect(() => {
     if (!quests?.campaignId) return
     let live = true
-    void window.goblin.reputation.get(quests.campaignId, quests.sessionId ?? undefined).then((r) => live && r.ok && setPeople(r.data.entries))
+    void window.goblin.reputation.get(quests.campaignId, quests.sessionId ?? undefined).then((r) => {
+      if (live && r.ok) {
+        setPeople(r.data.entries)
+        setPeopleTiers(r.data.tiers)
+      }
+    })
     void window.goblin.worldMap.get(quests.campaignId, quests.sessionId ?? undefined).then((r) => live && r.ok && setMaps(r.data.maps))
     return () => {
       live = false
@@ -139,7 +145,7 @@ function SearchBody({ onClose, notes, tools, onOpenMonster, quests, onOpenPage }
         : []
     const peopleItems: SearchTarget[] = q
       ? rankByName(
-          people.map((p) => ({ id: `rep:${p.id}`, name: p.name, hint: `${REP_KIND_LABEL[p.kind]} · ${standingLabel(p.standing)}`, icon: TOOL_ICONS.reputation, onSelect: () => quests?.onOpenTool?.('reputation') })),
+          people.map((p) => ({ id: `rep:${p.id}`, name: p.name, hint: `${REP_KIND_LABEL[p.kind]} · ${standingLabel(p.standing, tiersFor(p, { tiers: peopleTiers }))}`, icon: TOOL_ICONS.reputation, onSelect: () => quests?.onOpenTool?.('reputation') })),
           q
         ).slice(0, MAX_NOTES)
       : []
@@ -169,7 +175,7 @@ function SearchBody({ onClose, notes, tools, onOpenMonster, quests, onOpenPage }
       { label: 'Kept pages', items: pageItems },
       { label: 'Creatures', items: creatures }
     ].filter((g) => g.items.length > 0)
-  }, [query, notes, tools, monsters, onOpenMonster, questLog, quests, pages, onOpenPage, people, maps])
+  }, [query, notes, tools, monsters, onOpenMonster, questLog, quests, pages, onOpenPage, people, peopleTiers, maps])
 
   const flat = groups.flatMap((g) => g.items)
   useEffect(() => setActive(0), [query])

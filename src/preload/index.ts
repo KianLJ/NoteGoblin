@@ -441,6 +441,12 @@ const api: AppApi = {
       return () => ipcRenderer.removeListener('relay:friends-changed', listener)
     },
     askGoblin: (ask) => ipcRenderer.invoke('relay:goblin:ask', ask),
+    onGoblinText: (callback) => {
+      const listener = (_event: Electron.IpcRendererEvent, id: string, text: string): void => callback(id, text)
+      ipcRenderer.on('relay:goblin:text', listener)
+      return () => ipcRenderer.removeListener('relay:goblin:text', listener)
+    },
+    goblinUsage: () => ipcRenderer.invoke('relay:goblin:usage'),
     notifications: {
       list: () => ipcRenderer.invoke('relay:notifications:list'),
       markRead: (id) => ipcRenderer.invoke('relay:notifications:mark-read', id)

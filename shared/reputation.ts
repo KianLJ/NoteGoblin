@@ -1,14 +1,17 @@
 /**
  * A campaign's reputation tracker: where the party stands with the people and powers of the world — NPCs, factions,
- * guilds, temples, kingdoms — each from −10 (hated) to +10 (exalted), with the history of what moved it. One JSON
+ * guilds, temples, kingdoms — and general standing with no one in particular (renown, notoriety, a town's whispers),
+ * each from −10 to +10 with the history of what moved it. What each standing is called (Hated … Exalted) the DM can
+ * change for the whole campaign, or for one tracker on its own. One JSON
  * document per campaign (campaign_reputation), written by the DM. Each entry is secret until the DM shows it; a
  * player gets the shown ones without the DM's secret notes, and only the history the DM marked as known.
  */
 
-export const REP_KINDS = ['npc', 'faction', 'guild', 'temple', 'kingdom', 'other'] as const
+export const REP_KINDS = ['general', 'npc', 'faction', 'guild', 'temple', 'kingdom', 'other'] as const
 export type RepKind = (typeof REP_KINDS)[number]
 
 export const REP_KIND_LABEL: Record<RepKind, string> = {
+  general: 'General',
   npc: 'NPC',
   faction: 'Faction',
   guild: 'Guild',
@@ -20,8 +23,14 @@ export const REP_KIND_LABEL: Record<RepKind, string> = {
 export const MIN_STANDING = -10
 export const MAX_STANDING = 10
 
+/** A named level of standing: it covers every standing from `from` up to the next level's. */
+export interface RepTier {
+  from: number
+  label: string
+}
+
 /** What a standing means, from worst to best: the tier it's in is the one whose `from` it reaches. */
-export const STANDING_TIERS = [
+export const STANDING_TIERS: readonly RepTier[] = [
   { from: -10, label: 'Hated' },
   { from: -6, label: 'Hostile' },
   { from: -3, label: 'Unfriendly' },
@@ -29,12 +38,42 @@ export const STANDING_TIERS = [
   { from: 1, label: 'Friendly' },
   { from: 4, label: 'Honored' },
   { from: 7, label: 'Exalted' }
-] as const
+]
 
-export function standingLabel(standing: number): string {
-  let label: string = STANDING_TIERS[0].label
-  for (const t of STANDING_TIERS) if (standing >= t.from) label = t.label
+/** The name of `standing` among `tiers` (sorted, lowest first; the default levels if none are given). */
+export function standingLabel(standing: number, tiers: readonly RepTier[] = STANDING_TIERS): string {
+  let label = tiers[0]?.label ?? ''
+  for (const t of tiers) if (standing >= t.from) label = t.label
   return label
+}
+
+/** The levels a tracker is named by: its own if it has some, else the campaign's, else the default ones. */
+export function tiersFor(entry: Pick<RepEntry, 'tiers'>, doc: Pick<CampaignReputation, 'tiers'> | null | undefined): readonly RepTier[] {
+  return entry.tiers ?? doc?.tiers ?? STANDING_TIERS
+}
+
+const MAX_TIERS = 21
+const MAX_TIER_LABEL = 40
+
+/**
+ * A list of levels as it can be trusted: each a whole number in −10…+10 with a name, one per number, lowest first,
+ * and the lowest stretched down to −10 so every standing has a name. Undefined when there's nothing usable.
+ */
+export function normalizeTiers(raw: unknown): RepTier[] | undefined {
+  if (!Array.isArray(raw)) return undefined
+  const byFrom = new Map<number, string>()
+  for (const t of raw.slice(0, MAX_TIERS * 2)) {
+    if (typeof t !== 'object' || t === null) continue
+    const r = t as Record<string, unknown>
+    const label = str(r.label, MAX_TIER_LABEL)
+    if (!label || typeof r.from !== 'number' || !Number.isFinite(r.from)) continue
+    const from = clampStanding(r.from)
+    if (!byFrom.has(from)) byFrom.set(from, label)
+  }
+  const tiers = [...byFrom].sort((a, b) => a[0] - b[0]).slice(0, MAX_TIERS).map(([from, label]) => ({ from, label }))
+  if (!tiers.length) return undefined
+  tiers[0].from = MIN_STANDING
+  return tiers
 }
 
 /** One change to a standing, and why. */
@@ -64,10 +103,14 @@ export interface RepEntry {
   /** Players can see it. */
   shared: boolean
   history: RepChange[]
+  /** Its own names for its levels (a "Notoriety" tracker: Unknown … Infamous), instead of the campaign's. */
+  tiers?: RepTier[]
 }
 
 export interface CampaignReputation {
   entries: RepEntry[]
+  /** The campaign's own names for the levels, instead of Hated … Exalted. */
+  tiers?: RepTier[]
 }
 
 const MAX_ENTRIES = 500
@@ -109,6 +152,8 @@ export function normalizeReputation(raw: unknown): CampaignReputation {
     if (typeof r.partOf === 'string' && r.partOf && r.partOf !== entry.id) entry.partOf = r.partOf.slice(0, 64)
     const noteTitle = str(r.noteTitle, MAX_NAME * 2)
     if (noteTitle) entry.noteTitle = noteTitle
+    const tiers = normalizeTiers(r.tiers)
+    if (tiers) entry.tiers = tiers
     entries.push(entry)
   }
   // Who answers to whom, without loops (a faction can't be part of its own member).
@@ -126,7 +171,8 @@ export function normalizeReputation(raw: unknown): CampaignReputation {
     }
     if (e.partOf && !byId.has(e.partOf)) delete e.partOf
   }
-  return { entries }
+  const tiers = normalizeTiers((raw as { tiers?: unknown })?.tiers)
+  return tiers ? { entries, tiers } : { entries }
 }
 
 /** Moves a standing by `delta` (kept within −10…+10), noting why; the change is known to the party if `known`. */
@@ -144,6 +190,8 @@ export function changeStanding(entry: RepEntry, delta: number, reason: string, k
 export function reputationForPlayer(doc: CampaignReputation): CampaignReputation {
   const shown = new Set(doc.entries.filter((e) => e.shared).map((e) => e.id))
   return {
+    // The level names aren't secret: the party sees where they stand in the DM's words.
+    ...(doc.tiers ? { tiers: doc.tiers } : {}),
     entries: doc.entries
       .filter((e) => e.shared)
       .map((e) => {

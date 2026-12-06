@@ -85,7 +85,15 @@ export function useAppTooltips(): void {
         el.removeAttribute('title')
       }
       current = el
-      timer = setTimeout(() => show(el), Date.now() - hiddenAt < WARM_MS ? 0 : DELAY_MS)
+      timer = setTimeout(() => { timer = null; show(el) }, Date.now() - hiddenAt < WARM_MS ? 0 : DELAY_MS)
+    }
+
+    /** Like the system tooltip, it waits for the pointer to rest: moving restarts the wait, so sweeping past things shows nothing. */
+    function onMove(e: PointerEvent): void {
+      if (!current || !timer || e.pointerType === 'touch') return
+      const el = current
+      clearTimeout(timer)
+      timer = setTimeout(() => { timer = null; show(el) }, Date.now() - hiddenAt < WARM_MS ? 0 : DELAY_MS)
     }
 
     function onOut(e: PointerEvent): void {
@@ -94,6 +102,7 @@ export function useAppTooltips(): void {
 
     document.addEventListener('pointerover', onOver)
     document.addEventListener('pointerout', onOut)
+    document.addEventListener('pointermove', onMove, { passive: true })
     document.addEventListener('pointerdown', hide, true)
     document.addEventListener('keydown', hide, true)
     document.addEventListener('wheel', hide, { capture: true, passive: true })
@@ -102,6 +111,7 @@ export function useAppTooltips(): void {
       release()
       document.removeEventListener('pointerover', onOver)
       document.removeEventListener('pointerout', onOut)
+      document.removeEventListener('pointermove', onMove)
       document.removeEventListener('pointerdown', hide, true)
       document.removeEventListener('keydown', hide, true)
       document.removeEventListener('wheel', hide, { capture: true })

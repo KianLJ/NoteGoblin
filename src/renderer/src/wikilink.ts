@@ -55,3 +55,23 @@ export function backlinksTo<T extends { id: string; title: string; bodyMarkdown:
 export function wikilinkIsDouble(match: RegExpExecArray): boolean {
   return match[1] !== undefined
 }
+
+/**
+ * `body` with every link to `oldTitle` (either bracket form, any case) pointed at `newTitle` instead. Each link keeps
+ * its brackets and its alias; how many changed comes back too.
+ */
+export function renameLinks(body: string, oldTitle: string, newTitle: string): { body: string; count: number } {
+  const from = oldTitle.trim().toLowerCase()
+  const to = newTitle.trim()
+  if (!from || !to) return { body, count: 0 }
+  let count = 0
+  const next = body.replace(new RegExp(WIKILINK_PATTERN, 'g'), (whole, d1?: string, d2?: string, s1?: string, s2?: string) => {
+    const double = d1 !== undefined
+    if ((double ? d1 : s1)!.trim().toLowerCase() !== from) return whole
+    count++
+    const alias = double ? d2 : s2
+    const inner = alias !== undefined ? `${to}|${alias}` : to
+    return double ? `[[${inner}]]` : `[${inner}]`
+  })
+  return { body: next, count }
+}

@@ -1,5 +1,6 @@
 import { DiceTray } from '../features/dice/DiceTray'
 import { GoblinButton } from '../features/goblin/GoblinPanel'
+import { useLinkRename } from '../features/campaigns/LinkRenamePrompt'
 // Dev-only: the canvas and its newer pieces with sample content, for screenshots in the "What's new" post.
 // Open http://localhost:5180/sheet-preview.html?showcase=overview (or =statblock, =sessions, =whatsnew, =editor, =encounters, =cues, =hidden). Not part of the app build.
 import { PlannerPanel } from '../features/planner/PlannerPanel'
@@ -411,10 +412,13 @@ function SearchShot(): JSX.Element {
 function BacklinksShot(): JSX.Element {
   const mk = (id: string, title: string, bodyMarkdown: string): Note => ({ id, campaignId: 'camp', authorUserId: 'u', authorDisplayName: 'Kian', title, bodyMarkdown, visibility: 'shared', folderId: null, editorUserIds: [], pinned: false, sceneDeckId: null }) as unknown as Note
   const crypt = mk('1', 'The Sunken Crypt', 'Beneath the old chapel, water has crept into the burial halls.')
-  const notes = [crypt, mk('2', 'Brakka the ogre', 'Sleeps in the ossuary of [[The Sunken Crypt]].'), mk('3', 'Session 3 recap', 'The party finally found [the sunken crypt|the crypt].'), mk('4', 'Saltmarsh', 'No links here.')]
+  const [notes, setNotes] = useState(() => [crypt, mk('2', 'Brakka the ogre', 'Sleeps in the ossuary of [[The Sunken Crypt]].'), mk('3', 'Session 3 recap', 'The party finally found [the sunken crypt|the crypt].'), mk('4', 'Saltmarsh', 'No links here.')])
+  const save = (id: string, patch: Partial<Note>): void => setNotes((all) => all.map((n) => (n.id === id ? { ...n, ...patch } : n)))
+  const linkRename = useLinkRename(notes, save)
   return (
     <div style={{ height: '100vh', width: 520, display: 'flex', flexDirection: 'column', padding: 24, background: 'var(--bg-surface)', position: 'relative' }}>
-      <NoteEditor note={crypt} notes={notes} sessionId={null} onSave={() => {}} onNavigateToNote={() => {}} onOpenInNewTab={(id) => console.log('backlink opened', id)} onCreateAndLinkNote={() => {}} />
+      {linkRename.dialog}
+      <NoteEditor note={notes[0]} notes={notes} sessionId={null} onSave={(patch) => save('1', patch)} onTitleChanged={(o, n) => linkRename.offer('1', o, n)} onNavigateToNote={() => {}} onOpenInNewTab={(id) => console.log('backlink opened', id)} onCreateAndLinkNote={() => {}} goblin={{ role: 'dm', hooks: { sessionId: null }, partyLevels: [5, 5, 5, 5] }} />
     </div>
   )
 }

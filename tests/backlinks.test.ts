@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { backlinksTo, linkTargets } from '../src/renderer/src/wikilink'
+import { backlinksTo, linkTargets, renameLinks } from '../src/renderer/src/wikilink'
 
 const note = (id: string, title: string, bodyMarkdown: string) => ({ id, title, bodyMarkdown })
 
@@ -20,5 +20,19 @@ describe('backlinks', () => {
 
   it('an untitled note has no backlinks', () => {
     expect(backlinksTo([note('2', 'Other', '[[ ]]')], { id: '1', title: '  ' })).toEqual([])
+  })
+})
+
+describe('renameLinks', () => {
+  it('points every link to the old title at the new one, keeping brackets and aliases', () => {
+    const body = 'See [[The Sunken Crypt]], [the sunken crypt|the crypt] and [[Saltmarsh]]. Not [The Sunken Crypt](url).'
+    const r = renameLinks(body, 'The Sunken Crypt', 'The Drowned Crypt')
+    expect(r.count).toBe(2)
+    expect(r.body).toBe('See [[The Drowned Crypt]], [The Drowned Crypt|the crypt] and [[Saltmarsh]]. Not [The Sunken Crypt](url).')
+  })
+
+  it('changes nothing without a title', () => {
+    expect(renameLinks('[[A]]', '', 'B')).toEqual({ body: '[[A]]', count: 0 })
+    expect(renameLinks('[[A]]', 'A', ' ')).toEqual({ body: '[[A]]', count: 0 })
   })
 })
