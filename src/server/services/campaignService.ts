@@ -516,6 +516,36 @@ function importCampaignExtras(db: DatabaseType, campaignId: string, extras: unkn
 }
 
 /**
+ * A device's first sync of a campaign's extras when the account already has some: both copies kept, row by row
+ * (a session deck only one side has survives), and where both have the same row the newer one wins (the account's
+ * copy if the table has no updated_at). Nothing local is deleted. Marks the campaign changed (the triggers).
+ */
+export function mergeCampaignExtras(db: DatabaseType, campaignId: string, extras: unknown): void {
+  if (!extras || typeof extras !== 'object') return
+  db.transaction(() => {
+    for (const table of CAMPAIGN_EXTRA_TABLES) {
+      const rows = (extras as Record<string, unknown>)[table]
+      if (!Array.isArray(rows)) continue
+      const info = db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string; pk: number }>
+      const columns = new Set(info.map((c) => c.name))
+      const keys = info.filter((c) => c.pk > 0).map((c) => c.name)
+      for (const raw of rows) {
+        if (!raw || typeof raw !== 'object') continue
+        const row: Record<string, unknown> = { ...(raw as Record<string, unknown>), campaign_id: campaignId }
+        const local = db.prepare(`SELECT * FROM ${table} WHERE ${keys.map((k) => `${k} = ?`).join(' AND ')}`).get(...keys.map((k) => row[k])) as
+          | Record<string, unknown>
+          | undefined
+        if (local && columns.has('updated_at') && String(local.updated_at ?? '') >= String(row.updated_at ?? '')) continue
+        const entries = Object.entries(row).filter(([k]) => columns.has(k))
+        db.prepare(`INSERT OR REPLACE INTO ${table} (${entries.map(([k]) => k).join(', ')}) VALUES (${entries.map(() => '?').join(', ')})`).run(
+          ...entries.map(([, v]) => v)
+        )
+      }
+    }
+  })()
+}
+
+/**
  * Reconciles local notes/folders for a campaign to exactly match a pulled
  * snapshot: upserts everything present remotely (preserving ids and
  * timestamps from the snapshot, not stamping "now"), then deletes any local

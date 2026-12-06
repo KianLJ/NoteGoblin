@@ -53,6 +53,21 @@ export interface WhatsNewPost {
 /** Newest first. Each version's post shows once you're running that version (it needs a CHANGELOG entry too). */
 export const WHATS_NEW_POSTS: WhatsNewPost[] = [
   {
+    version: '0.23.1',
+    title: 'Every session, on every device',
+    intro: 'Two fixes for playing across the web and the desktop.',
+    sections: [
+      {
+        heading: 'Nothing left behind',
+        body: 'If a campaign was already on both the web app and the desktop, its session decks and battle maps could stay on whichever device made them. Now the first time each device syncs, it puts both together: decks from either side are kept, and where both changed the same thing the newer one wins.'
+      },
+      {
+        heading: 'No more surprise zoom',
+        body: 'On a phone or tablet, tapping a text box in the web app no longer zooms in and leaves the top and bottom bars out of reach.'
+      }
+    ]
+  },
+  {
     version: '0.23.0',
     title: 'Run your table from anywhere',
     intro: 'Your campaigns now go wherever you do, and NoteGoblin is easier to use with a finger.',

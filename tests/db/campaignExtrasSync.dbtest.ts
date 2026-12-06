@@ -47,4 +47,22 @@ describe('campaign extras sync', () => {
     svc.importCampaignSnapshot(db, campaignId, DM, { notes: [], folders: [], contentVersion: '2026-03-03T00:00:00.000Z' })
     expect(db.prepare('SELECT COUNT(*) AS n FROM campaign_battlemaps WHERE campaign_id = ?').get(campaignId)).toEqual({ n: 1 })
   })
+
+  it('a first merge keeps both devices’ session decks, and the newer copy of a row both have', () => {
+    db.prepare("INSERT INTO session_decks (id, campaign_id, title, updated_at) VALUES ('mine', ?, 'Made here', '2026-05-01T00:00:00.000Z')").run(campaignId)
+    db.prepare("INSERT INTO session_decks (id, campaign_id, title, updated_at) VALUES ('both', ?, 'Old title', '2026-05-01T00:00:00.000Z')").run(campaignId)
+    svc.mergeCampaignExtras(db, campaignId, {
+      session_decks: [
+        { id: 'theirs', campaign_id: campaignId, title: 'Made there', scenes_json: '[]', updated_at: '2026-05-02T00:00:00.000Z' },
+        { id: 'both', campaign_id: campaignId, title: 'New title', scenes_json: '[]', updated_at: '2026-05-03T00:00:00.000Z' },
+        { id: 'mine', campaign_id: campaignId, title: 'Older there', scenes_json: '[]', updated_at: '2026-04-01T00:00:00.000Z' }
+      ]
+    })
+    const decks = db.prepare('SELECT id, title FROM session_decks WHERE campaign_id = ? ORDER BY id').all(campaignId)
+    expect(decks).toEqual([
+      { id: 'both', title: 'New title' },
+      { id: 'mine', title: 'Made here' },
+      { id: 'theirs', title: 'Made there' }
+    ])
+  })
 })

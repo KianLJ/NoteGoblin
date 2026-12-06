@@ -22,6 +22,30 @@ function deletedCampaigns(): Set<string> {
   }
 }
 
+// Campaigns this device has swapped extras (battle maps, session decks...) with the account for. Until then a copy
+// at the same version may still hold different extras (two devices that both had the campaign before extras
+// synced), so the first exchange merges them instead of trusting the version.
+function extrasSyncedPath(): string {
+  return join(app.getPath('userData'), 'extras-synced-campaigns.json')
+}
+function extrasSynced(): Set<string> {
+  try {
+    return new Set(existsSync(extrasSyncedPath()) ? (JSON.parse(readFileSync(extrasSyncedPath(), 'utf-8')) as string[]) : [])
+  } catch {
+    return new Set()
+  }
+}
+function markExtrasSynced(campaignId: string): void {
+  const all = extrasSynced()
+  if (all.has(campaignId)) return
+  all.add(campaignId)
+  try {
+    writeFileSync(extrasSyncedPath(), JSON.stringify([...all]), 'utf-8')
+  } catch {
+    /* merged again next time: harmless */
+  }
+}
+
 /** After a campaign's deleted: its synced copy goes from the relay, and it's remembered so it's never re-imported. */
 export async function forgetCampaign(campaignId: string): Promise<void> {
   const pending = pushTimers.get(campaignId)
@@ -70,16 +94,28 @@ export async function pushCampaignIfNewer(db: DatabaseType, campaignId: string, 
   const list = await relayClient.listCampaignSnapshots(session.token)
   if (!list.ok) return
   const remote = list.data.find((c) => c.campaignId === campaignId)
-  if (remote && remote.updatedAt >= localVersion && remote.hasExtras) return
+  let version = localVersion
+  if (!extrasSynced().has(campaignId)) {
+    // First exchange: take in what the account has, then push the merged copy as the newest.
+    if (remote?.hasExtras) {
+      const full = await relayClient.getCampaignSnapshot(session.token, campaignId)
+      if (!full.ok) return
+      campaignService.mergeCampaignExtras(db, campaignId, full.data.extras)
+    }
+    version = new Date().toISOString()
+    db.prepare('UPDATE campaigns SET content_version = ? WHERE id = ?').run(version, campaignId)
+    seenVersions.set(campaignId, version)
+  } else if (remote && remote.updatedAt >= localVersion && remote.hasExtras) return
 
-  await relayClient.setCampaignSnapshot(session.token, campaignId, {
+  const pushed = await relayClient.setCampaignSnapshot(session.token, campaignId, {
     name: exported.data.campaignJson.name,
-    updatedAt: localVersion,
+    updatedAt: version,
     campaignJson: exported.data.campaignJson,
     notes: exported.data.notes,
     folders: exported.data.folders,
     extras: campaignService.exportCampaignExtras(db, campaignId)
   })
+  if (pushed.ok) markExtrasSynced(campaignId)
 }
 
 /**
@@ -140,13 +176,17 @@ export async function pullCampaignIfNewer(
 
   const notes = remote.data.notes.filter(isNoteRow)
   const folders = remote.data.folders.filter(isFolderRow)
+  // Before this device's first exchange its own extras are merged with the account's, not replaced (see
+  // pushCampaignIfNewer, which then pushes the merged copy).
+  const firstExchange = !extrasSynced().has(campaignId)
   const result = campaignService.importCampaignSnapshot(db, campaignId, userId, {
     notes,
     folders,
     contentVersion: remote.data.updatedAt,
-    extras: remote.data.extras
+    extras: firstExchange ? undefined : remote.data.extras
   })
-  seenVersions.set(campaignId, remote.data.updatedAt)
+  if (firstExchange) campaignService.mergeCampaignExtras(db, campaignId, remote.data.extras)
+  else seenVersions.set(campaignId, remote.data.updatedAt)
   if (result.ok && !window.isDestroyed()) {
     window.webContents.send('ws:campaign-changed', { sessionId: '', campaignId })
     window.webContents.send('campaign:synced', campaignId)
@@ -208,6 +248,7 @@ export async function discoverAndSyncCampaigns(db: DatabaseType, userId: string,
       extras: remote.data.extras
     })
     seenVersions.set(created.id, remote.data.updatedAt)
+    if (imported.ok && remote.data.extras) markExtrasSynced(created.id)
     if (imported.ok && !window.isDestroyed()) {
       window.webContents.send('ws:campaign-changed', { sessionId: '', campaignId: created.id })
       window.webContents.send('campaign:synced', created.id)
