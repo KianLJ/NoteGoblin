@@ -53,6 +53,25 @@ export interface WhatsNewPost {
 /** Newest first. Each version's post shows once you're running that version (it needs a CHANGELOG entry too). */
 export const WHATS_NEW_POSTS: WhatsNewPost[] = [
   {
+    version: '0.24.2',
+    title: 'Tidy across devices',
+    intro: 'More fixes for using NoteGoblin on more than one device.',
+    sections: [
+      {
+        heading: 'Campaigns kept as files',
+        body: 'If you keep your campaigns as files on your computer, their session decks, battle maps, quests and the rest now sync with the web app and your other devices, just like everyone else’s.'
+      },
+      {
+        heading: 'Deleted means deleted',
+        body: 'Delete a campaign or a character on one device and it goes from your others too, instead of hanging around there.'
+      },
+      {
+        heading: 'Zooming on iPad and iPhone',
+        body: 'Zooming the canvas on an iPad or iPhone keeps the text inside each box the right size, so nothing spills out.'
+      }
+    ]
+  },
+  {
     version: '0.24.1',
     title: 'Everything where you left it',
     intro: 'Fixes for keeping your devices in step, and for tablets.',

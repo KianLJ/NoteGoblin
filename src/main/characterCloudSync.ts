@@ -1,3 +1,6 @@
+import { app } from 'electron'
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 import type { CloudCharacter } from '@shared/cloudCharacter'
 import * as relayClient from '@server/relay/relayClient'
 import { getCurrentIdentity } from './appState'
@@ -67,6 +70,28 @@ export function queueCloudCharacterRemoval(characterId: string): void {
   schedule(characterId, { identityId: identity.id, kind: 'delete' })
 }
 
+// Per identity, the sheets your account held when this device last looked: one of those missing from the account now
+// was deleted on another device. A sheet made here since isn't in it, so it's never mistaken for one.
+function seenPath(): string {
+  return join(app.getPath('userData'), 'cloud-characters-seen.json')
+}
+function seenOnAccount(): Record<string, string[]> {
+  try {
+    return existsSync(seenPath()) ? (JSON.parse(readFileSync(seenPath(), 'utf-8')) as Record<string, string[]>) : {}
+  } catch {
+    return {}
+  }
+}
+function setSeenOnAccount(identityId: string, ids: string[]): void {
+  const all = seenOnAccount()
+  all[identityId] = ids
+  try {
+    writeFileSync(seenPath(), JSON.stringify(all), 'utf-8')
+  } catch {
+    /* every sheet is kept until the next look: harmless */
+  }
+}
+
 function relaySessionWithin(ms: number): Promise<RelaySession | null> {
   const now = getRelaySession()
   if (now) return Promise.resolve(now)
@@ -87,6 +112,7 @@ function relaySessionWithin(ms: number): Promise<RelaySession | null> {
  * Brings your sheets made or changed on another device (the web app, another computer) into this one: any your
  * account has that's missing here or newer than the copy here. Waits a few seconds for the relay at startup, since
  * the sheets list is asked for right away. A sheet with a change of its own still on its way up is left alone.
+ * Sheets deleted on another device go from here too.
  * shortcut: a sheet deleted here while offline comes back from the account after a restart; add a deleted list if it bites.
  */
 export async function pullCloudCharacters(repo: CharacterRepo, identityId: string): Promise<void> {
@@ -95,6 +121,11 @@ export async function pullCloudCharacters(repo: CharacterRepo, identityId: strin
   const list = await relayClient.listCloudCharacters(session.token)
   if (!list.ok) return
   const local = new Map(repo.listByOwner(identityId).map((c) => [c.id, c.updated_at]))
+  const onAccount = new Set(list.data.map((c) => c.id))
+  for (const id of seenOnAccount()[identityId] ?? []) {
+    if (!onAccount.has(id) && local.has(id) && !pending.has(id)) repo.remove(id, identityId)
+  }
+  setSeenOnAccount(identityId, [...onAccount])
   for (const entry of list.data) {
     if (pending.has(entry.id)) continue
     const here = local.get(entry.id)

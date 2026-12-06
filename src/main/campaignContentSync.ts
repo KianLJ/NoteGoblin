@@ -45,18 +45,39 @@ function setSyncBase(campaignId: string, version: string): void {
   }
 }
 
-/** After a campaign's deleted: its synced copy goes from the relay, and it's remembered so it's never re-imported. */
-export async function forgetCampaign(campaignId: string): Promise<void> {
-  const pending = pushTimers.get(campaignId)
-  if (pending) clearTimeout(pending)
-  pushTimers.delete(campaignId)
+function rememberDeleted(campaignId: string): void {
   const deleted = deletedCampaigns()
   deleted.add(campaignId)
   try {
     writeFileSync(deletedPath(), JSON.stringify([...deleted]), 'utf-8')
   } catch {
-    /* best-effort — the relay delete below still stops it coming back */
+    /* best-effort — the relay delete still stops it coming back */
   }
+}
+
+/**
+ * Deletes here the campaigns you deleted on another device: ones this device has synced before (so the account had
+ * them) that the account no longer lists. One never synced from here, or with a change of its own waiting to go up,
+ * is kept.
+ */
+function dropDeletedElsewhere(db: DatabaseType, userId: string, onAccount: Array<{ campaignId: string }>, window: BrowserWindow): void {
+  const listed = new Set(onAccount.map((c) => c.campaignId))
+  const bases = syncBases()
+  for (const { id } of campaignService.listDmCampaignVersions(db, userId)) {
+    if (listed.has(id) || bases[id] === undefined || pushTimers.has(id)) continue
+    if (!campaignService.deleteCampaign(db, id, userId).ok) continue
+    rememberDeleted(id)
+    seenVersions.delete(id)
+    if (!window.isDestroyed()) window.webContents.send('campaign:removed', id)
+  }
+}
+
+/** After a campaign's deleted: its synced copy goes from the relay, and it's remembered so it's never re-imported. */
+export async function forgetCampaign(campaignId: string): Promise<void> {
+  const pending = pushTimers.get(campaignId)
+  if (pending) clearTimeout(pending)
+  pushTimers.delete(campaignId)
+  rememberDeleted(campaignId)
   const session = getRelaySession()
   if (session) await relayClient.removeCampaignSnapshot(session.token, campaignId)
 }
@@ -104,7 +125,7 @@ export async function pushCampaignIfNewer(db: DatabaseType, campaignId: string, 
   }
   // Always past the account's copy, so other devices see it as newer whatever their clocks say.
   const version = new Date(Math.max(Date.now(), remote ? Date.parse(remote.updatedAt) + 1 : 0)).toISOString()
-  db.prepare('UPDATE campaigns SET content_version = ? WHERE id = ?').run(version, campaignId)
+  campaignService.setCampaignContentVersion(db, campaignId, version)
   seenVersions.set(campaignId, version)
 
   const merged = campaignService.exportCampaignSnapshot(db, campaignId, userId)
@@ -126,17 +147,23 @@ export async function pushCampaignIfNewer(db: DatabaseType, campaignId: string, 
  * could schedule a push. The first look covers every campaign, so one that's never synced its extras gets them.
  */
 const seenVersions = new Map<string, string>()
+const seenMarks = new Map<string, string>()
 export function startCampaignPushSweep(me: () => { db: DatabaseType; userId: string } | null, window: BrowserWindow): void {
   let ticks = 0
   const sweep = (): void => {
     const current = getRelaySession() ? me() : null
     if (!current) return
-    const rows = current.db
-      .prepare('SELECT id, content_version FROM campaigns WHERE dm_user_id = ? AND content_version IS NOT NULL')
-      .all(current.userId) as Array<{ id: string; content_version: string }>
-    for (const row of rows) {
-      if (seenVersions.get(row.id) === row.content_version) continue
-      seenVersions.set(row.id, row.content_version)
+    for (const row of campaignService.listDmCampaignVersions(current.db, current.userId)) {
+      // A campaign kept as files: a battle map or deck change shows only in its extras, so it's marked changed here.
+      const lastMark = seenMarks.get(row.id)
+      seenMarks.set(row.id, row.extrasMark)
+      const hasExtras = row.extrasMark.split('|').some((part) => !part.startsWith('0:'))
+      if ((lastMark !== undefined && lastMark !== row.extrasMark) || (!row.contentVersion && hasExtras)) {
+        row.contentVersion = new Date().toISOString()
+        campaignService.setCampaignContentVersion(current.db, row.id, row.contentVersion)
+      }
+      if (!row.contentVersion || seenVersions.get(row.id) === row.contentVersion) continue
+      seenVersions.set(row.id, row.contentVersion)
       schedulePushCampaign(current.db, row.id, current.userId)
     }
     // Every 30 seconds, take in what your other devices changed, so a campaign left open here doesn't fall behind.
@@ -150,10 +177,9 @@ async function pullAllChanged(db: DatabaseType, userId: string, window: BrowserW
   if (!session) return
   const list = await relayClient.listCampaignSnapshots(session.token)
   if (!list.ok) return
+  dropDeletedElsewhere(db, userId, list.data, window)
   const bases = syncBases()
-  const mine = new Set(
-    (db.prepare('SELECT id FROM campaigns WHERE dm_user_id = ?').all(userId) as Array<{ id: string }>).map((r) => r.id)
-  )
+  const mine = new Set(campaignService.listDmCampaignVersions(db, userId).map((r) => r.id))
   for (const summary of list.data) {
     if (mine.has(summary.campaignId) && summary.updatedAt !== bases[summary.campaignId]) {
       await pullCampaignIfNewer(db, summary.campaignId, userId, window)
@@ -246,6 +272,7 @@ export async function discoverAndSyncCampaigns(db: DatabaseType, userId: string,
 
   const remoteList = await relayClient.listCampaignSnapshots(session.token)
   if (!remoteList.ok) return
+  dropDeletedElsewhere(db, userId, remoteList.data, window)
 
   const deleted = deletedCampaigns()
   for (const summary of remoteList.data) {

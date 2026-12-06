@@ -372,6 +372,8 @@ export interface AppApi {
     onActiveChanged: (callback: () => void) => () => void
     /** A newer copy of one of your campaigns came in from your account (your other device saved it). */
     onSynced: (callback: (campaignId: string) => void) => () => void
+    /** One of your campaigns was deleted on another device, and so here too. */
+    onRemoved: (callback: (campaignId: string) => void) => () => void
   }
   notes: {
     list: (campaignId: string, sessionId?: string) => Promise<ApiResult<Note[]>>

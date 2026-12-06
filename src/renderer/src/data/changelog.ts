@@ -7,6 +7,15 @@ export interface ChangelogEntry {
 /** Newest first. Add a new entry here whenever package.json's version is bumped — VersionBadge/Changelog render straight from this list, so a future release just means a new entry at the top. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.24.2',
+    title: 'Tidy across devices',
+    highlights: [
+      'Campaigns kept as files on your computer now sync their session decks, battle maps and the rest with the web app and your other devices',
+      'Deleting a campaign or character on one device removes it from your others too',
+      'On iPads and iPhones, zooming the canvas no longer makes the text in boxes spill out'
+    ]
+  },
+  {
     version: '0.24.1',
     title: 'Everything where you left it',
     highlights: [

@@ -237,6 +237,9 @@ export function AppShell({ displayName }: AppShellProps): JSX.Element {
   // A dropped connection coming back by itself: said while it does, rather than things just not updating.
   useEffect(() => window.goblin.sessions.onStatus(setTableStatus), [])
 
+  // Deleted on another device: closed here as if deleted here.
+  useEffect(() => window.goblin.campaigns.onRemoved((id) => setActiveCampaign((current) => (current?.id === id ? null : current))), [])
+
   // Auto-open the most recent DM campaign you're actually part of, once per
   // app session. There's no "back" to re-arm this from — once a campaign
   // exists it's always the active one, switching only happens via the

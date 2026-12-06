@@ -496,6 +496,35 @@ export function exportCampaignExtras(db: DatabaseType, campaignId: string): Camp
   return extras
 }
 
+/**
+ * Your campaigns' content versions, wherever they're kept. A campaign kept as files has no row in `campaigns`, so its
+ * version is in its campaign.json; extrasMark (files only) changes whenever its battle maps, session decks and the
+ * rest change, which the database's change triggers can't report for it.
+ */
+export function listDmCampaignVersions(db: DatabaseType, userId: string): Array<{ id: string; contentVersion: string | null; extrasMark: string }> {
+  const files = !!getVaultPath()
+  return makeCampaignRepo(db)
+    .list()
+    .filter((c) => c.dm_user_id === userId)
+    .map((c) => ({ id: c.id, contentVersion: c.content_version, extrasMark: files ? extrasMark(db, c.id) : '' }))
+}
+
+function extrasMark(db: DatabaseType, campaignId: string): string {
+  return CAMPAIGN_EXTRA_TABLES.map((table) => {
+    const hasUpdatedAt = (db.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>).some((c) => c.name === 'updated_at')
+    const row = db.prepare(`SELECT COUNT(*) AS n${hasUpdatedAt ? ', MAX(updated_at) AS at' : ''} FROM ${table} WHERE campaign_id = ?`).get(campaignId) as {
+      n: number
+      at?: string | null
+    }
+    return `${row.n}:${row.at ?? ''}`
+  }).join('|')
+}
+
+/** Sets a campaign's content version wherever it's kept. */
+export function setCampaignContentVersion(db: DatabaseType, campaignId: string, version: string): void {
+  makeCampaignRepo(db).touchContentVersion(campaignId, version)
+}
+
 /** Replaces each table the pulled extras carry; a table they don't mention (an older app's push) is left alone. */
 function importCampaignExtras(db: DatabaseType, campaignId: string, extras: unknown): void {
   if (!extras || typeof extras !== 'object') return

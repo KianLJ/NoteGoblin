@@ -115,6 +115,9 @@ interface CanvasProps {
 
 const ZOOM_STEP = 1.2
 
+// Safari's engine (every iOS/iPadOS browser, Chrome there included, and Safari on a Mac): not Chromium.
+const CSS_ZOOM = !(/AppleWebKit/.test(navigator.userAgent) && !/Chrome\/|Chromium|Edg\//.test(navigator.userAgent))
+
 /**
  * The workspace: an endless sheet you pan and zoom, with every tool as a box
  * on it (CanvasNode). The wheel zooms at the cursor; dragging with the left or
@@ -139,14 +142,17 @@ export const Canvas = forwardRef<CanvasHandle, CanvasProps>(function Canvas({ mo
   // Laid out at their real on-screen size, every box draws sharp text at any zoom; a scale transform alone
   // stretches the layers Chromium gives scrolling areas, which is what blurred music, the calendar and the rest.
   // While a zoom is under way the difference is a quick scale, so zooming stays smooth.
-  const [laidOutZoom, setLaidOutZoom] = useState(vp.zoom)
+  // Safari (every iPad and iPhone browser) lays text out differently under CSS zoom, so a box's words spilled out of
+  // it; there the boxes stay laid out at 100% and the whole canvas is scaled, which Safari draws sharp anyway.
+  const [laidOutZoom, setLaidOutZoom] = useState(CSS_ZOOM ? vp.zoom : 1)
   useEffect(() => {
-    if (vp.zoom === laidOutZoom) return
+    if (!CSS_ZOOM || vp.zoom === laidOutZoom) return
     const t = setTimeout(() => setLaidOutZoom(vp.zoom), 160)
     return () => clearTimeout(t)
   }, [vp.zoom, laidOutZoom])
-  const zooming = vp.zoom !== laidOutZoom
-  const zoomContext = useMemo(() => ({ zoom: laidOutZoom, zooming }), [laidOutZoom, zooming])
+  const zooming = CSS_ZOOM && vp.zoom !== laidOutZoom
+  const contextZoom = CSS_ZOOM ? laidOutZoom : vp.zoom
+  const zoomContext = useMemo(() => ({ zoom: contextZoom, zooming }), [contextZoom, zooming])
   const [panning, setPanning] = useState(false)
   const [pendingReveal, setPendingReveal] = useState<string | null>(null)
   const [menu, setMenu] = useState<ContextMenuState | null>(null)
