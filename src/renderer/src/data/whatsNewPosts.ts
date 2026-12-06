@@ -53,6 +53,25 @@ export interface WhatsNewPost {
 /** Newest first. Each version's post shows once you're running that version (it needs a CHANGELOG entry too). */
 export const WHATS_NEW_POSTS: WhatsNewPost[] = [
   {
+    version: '0.24.0',
+    title: 'Your class features, ready to use',
+    intro: 'Thanks to a player who mapped out everything that was missing, far more of your character’s features now work from the sheet.',
+    sections: [
+      {
+        heading: 'Press the button',
+        body: 'Over 60 features across every class, nine subclasses and four species now show up as actions with their uses tracked: Second Wind heals you, Action Surge spends its charge, Lay on Hands draws from its pool, Cutting Words spends Bardic Inspiration, and so on.'
+      },
+      {
+        heading: 'Switch it on',
+        body: 'Features you turn on for a while, like Brutal Strike, Steady Aim, Innate Sorcery, Sacred Weapon, Superior Defense and Dragon Wings, are now toggles that add their damage, advantage or bonus while they’re on.'
+      },
+      {
+        heading: 'More choices',
+        body: 'Pick Blessed Strikes for a cleric, Elemental Fury for a druid, Fiendish Resilience for a Fiend warlock and a Giant Ancestry for a goliath. Circle of the Land druids get their land’s resistance from Nature’s Ward at level 10.'
+      }
+    ]
+  },
+  {
     version: '0.23.1',
     title: 'Every session, on every device',
     intro: 'Two fixes for playing across the web and the desktop.',

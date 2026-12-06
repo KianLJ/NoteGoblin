@@ -7,6 +7,16 @@ export interface ChangelogEntry {
 /** Newest first. Add a new entry here whenever package.json's version is bumped — VersionBadge/Changelog render straight from this list, so a future release just means a new entry at the top. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.24.0',
+    title: 'Your class features, ready to use',
+    highlights: [
+      'Over 60 class, subclass and species features now come with buttons, toggles and uses on the sheet: Second Wind, Action Surge, Lay on Hands, Wild Shape, Cunning Action, Stunning Strike and many more',
+      'Toggles for features like Brutal Strike, Steady Aim, Innate Sorcery, Sacred Weapon and Dragon Wings add their bonuses while switched on',
+      'New choices when you level up: Blessed Strikes, Elemental Fury, Fiendish Resilience and your Goliath’s Giant Ancestry',
+      'Circle of the Land druids get their Nature’s Ward resistance at level 10, and a few subclass spell lists were corrected'
+    ]
+  },
+  {
     version: '0.23.1',
     title: 'Every session, on every device',
     highlights: [

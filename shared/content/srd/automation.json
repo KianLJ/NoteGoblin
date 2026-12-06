@@ -1,0 +1,2827 @@
+{
+ "classes": {
+  "barbarian": {
+   "primal-knowledge-3": [
+    {
+     "do": {
+      "kind": "grantChoice",
+      "choice": {
+       "id": "skill",
+       "label": "Primal Knowledge",
+       "from": {
+        "kind": "skills",
+        "skillIds": [
+         "animal-handling",
+         "athletics",
+         "intimidation",
+         "nature",
+         "perception",
+         "survival"
+        ]
+       },
+       "onPick": [
+        {
+         "do": {
+          "kind": "proficiency",
+          "category": "skill",
+          "value": "$pick"
+         }
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "brutal-strike-9": [
+    {
+     "do": {
+      "kind": "grantToggle",
+      "toggle": {
+       "id": "barbarian-brutal-strike",
+       "name": "Brutal Strike",
+       "description": "Needs Reckless Attack on. Forgo Advantage on one Strength-based attack; if it hits, add the extra damage (and a Brutal Strike effect of your choice).",
+       "actionType": "free",
+       "effects": [
+        {
+         "when": {
+          "kind": "toggle",
+          "toggleId": "barbarian-reckless-attack"
+         },
+         "do": {
+          "kind": "extraDamage",
+          "damage": "(1 + (@classLevel >= 17))d10",
+          "appliesTo": {
+           "range": "melee",
+           "abilities": [
+            "str"
+           ],
+           "kinds": [
+            "weapon"
+           ]
+          }
+         }
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  "bard": {
+   "bardic-inspiration-1": [
+    {
+     "do": {
+      "kind": "grantResource",
+      "resource": {
+       "id": "bard-inspiration",
+       "name": "Bardic Inspiration",
+       "description": "Bonus action to give one creature within 60 ft. an inspiration die to add to one ability check, attack roll, or saving throw.",
+       "max": "max(1, @cha.mod)",
+       "recharge": {
+        "when": {
+         "kind": "classLevel",
+         "classId": "bard",
+         "min": 5
+        },
+        "then": "short",
+        "else": "long"
+       },
+       "display": "uses",
+       "actionType": "bonus"
+      }
+     }
+    },
+    {
+     "do": {
+      "kind": "grantAction",
+      "action": {
+       "id": "bard-bardic-inspiration",
+       "name": "Bardic Inspiration",
+       "description": "Give another creature within 60 feet a Bardic Inspiration die (d6; d8 from level 5, d10 from level 10, d12 from level 15). It can add the die to one D20 Test within the next hour.",
+       "actionType": "bonus",
+       "cost": {
+        "resourceId": "bard-inspiration",
+        "amount": "1"
+       },
+       "range": "60",
+       "duration": "1 hour"
+      }
+     }
+    }
+   ],
+   "countercharm-7": [
+    {
+     "do": {
+      "kind": "grantAction",
+      "action": {
+       "id": "bard-countercharm",
+       "name": "Countercharm",
+       "description": "For 1 minute you and allies within 30 feet have Advantage on saving throws to avoid or end the Charmed and Frightened conditions.",
+       "actionType": "bonus",
+       "area": "30",
+       "duration": "1 minute"
+      }
+     }
+    }
+   ],
+   "words-of-creation-20": [
+    {
+     "do": {
+      "kind": "grantSpells",
+      "spellIds": [
+       "power-word-kill"
+      ],
+      "alwaysPrepared": true,
+      "free": true
+     }
+    }
+   ]
+  },
+  "cleric": {
+   "channel-divinity-2": [
+    {
+     "do": {
+      "kind": "grantResource",
+      "resource": {
+       "id": "cleric-channel-divinity",
+       "name": "Channel Divinity",
+       "description": "Channel divine energy for a supernatural effect, including Turn Undead.",
+       "max": "@classLevel >= 18 ? 3 : @classLevel >= 6 ? 2 : 1",
+       "recharge": "short",
+       "display": "uses",
+       "actionType": "action"
+      }
+     }
+    },
+    {
+     "do": {
+      "kind": "grantAction",
+      "action": {
+       "id": "cleric-turn-undead",
+       "name": "Turn Undead",
+       "description": "As an action, present your holy symbol and speak a prayer. Each undead within 30 feet that can see or hear you must make a Wisdom saving throw; on a failure, it is turned for 1 minute or until it takes damage.",
+       "actionType": "action",
+       "cost": {
+        "resourceId": "cleric-channel-divinity",
+        "amount": "1"
+       }
+      }
+     }
+    },
+    {
+     "do": {
+      "kind": "grantAction",
+      "action": {
+       "id": "cleric-divine-spark",
+       "name": "Divine Spark",
+       "description": "Point your Holy Symbol at another creature within 30 feet: either restore Hit Points (roll the dice, add your Wisdom modifier) or force a Constitution save for Necrotic or Radiant damage (half on a success). The number of d8s equals your Proficiency Bonus.",
+       "actionType": "action",
+       "cost": {
+        "resourceId": "cleric-channel-divinity",
+        "amount": "1"
+       },
+       "saveDc": "8 + @wis.mod + @prof",
+       "saveAbility": "con",
+       "damage": "(@prof)d8",
+       "damageType": "Radiant",
+       "healing": "(@prof)d8",
+       "range": "30"
+      }
+     }
+    }
+   ],
+   "sear-undead-5": [
+    {
+     "do": {
+      "kind": "grantAction",
+      "action": {
+       "id": "cleric-sear-undead",
+       "name": "Turn Undead (Sear Undead)",
+       "description": "Turn Undead with Sear Undead: each Undead that fails its save takes Radiant damage.",
+       "actionType": "action",
+       "cost": {
+        "resourceId": "cleric-channel-divinity",
+        "amount": "1"
+       },
+       "saveDc": "8 + @wis.mod + @prof",
+       "saveAbility": "wis",
+       "damage": "(max(1, @wis.mod))d8",
+       "damageType": "Radiant",
+       "area": "30"
+      }
+     }
+    }
+   ],
+   "blessed-strikes-7": [
+    {
+     "do": {
+      "kind": "grantChoice",
+      "choice": {
+       "id": "option",
+       "label": "Blessed Strikes",
+       "from": {
+        "kind": "optionList",
+        "listId": "cleric-blessed-strikes"
+       }
+      }
+     }
+    }
+   ],
+   "divine-intervention-10": [
+    {
+     "do": {
+      "kind": "grantResource",
+      "resource": {
+       "id": "cleric-divine-intervention",
+       "name": "Divine Intervention",
+       "max": "1",
+       "recharge": "long",
+       "display": "uses"
+      }
+     }
+    },
+    {
+     "do": {
+      "kind": "grantAction",
+      "action": {
+       "id": "cleric-divine-intervention",
+       "name": "Divine Intervention",
+       "description": "Cast any Cleric spell of level 5 or lower without a slot or Material components.",
+       "actionType": "action",
+       "cost": {
+        "resourceId": "cleric-divine-intervention",
+        "amount": "1"
+       }
+      }
+     }
+    }
+   ]
+  },
+  "druid": {
+   "wild-shape-2": [
+    {
+     "do": {
+      "kind": "grantResource",
+      "resource": {
+       "id": "druid-wild-shape",
+       "name": "Wild Shape",
+       "description": "Magically assume the shape of a beast you’ve seen before.",
+       "max": "@classLevel >= 20 ? 99 : 2",
+       "recharge": "short",
+       "display": "uses",
+       "actionType": "action"
+      }
+     }
+    },
+    {
+     "do": {
+      "kind": "grantAction",
+      "action": {
+       "id": "druid-wild-shape",
+       "name": "Wild Shape",
+       "description": "Transform into a Beast you have learned (Temporary Hit Points equal to your Druid level). Revert as a Bonus Action.",
+       "actionType": "bonus",
+       "cost": {
+        "resourceId": "druid-wild-shape",
+        "amount": "1"
+       },
+       "duration": "Half your Druid level in hours"
+      }
+     }
+    }
+   ],
+   "wild-companion-2": [
+    {
+     "do": {
+      "kind": "grantAction",
+      "action": {
+       "id": "druid-wild-companion",
+       "name": "Wild Companion",
+       "description": "Expend a Wild Shape use to cast Find Familiar without Material components. The familiar is a Fey and vanishes after a Long Rest.",
+       "actionType": "action",
+       "cost": {
+        "resourceId": "druid-wild-shape",
+        "amount": "1"
+       }
+      }
+     }
+    }
+   ],
+   "elemental-fury-7": [
+    {
+     "do": {
+      "kind": "grantChoice",
+      "choice": {
+       "id": "option",
+       "label": "Elemental Fury",
+       "from": {
+        "kind": "optionList",
+        "listId": "druid-elemental-fury"
+       }
+      }
+     }
+    }
+   ]
+  },
+  "fighter": {
+   "second-wind-1": [
+    {
+     "do": {
+      "kind": "grantResource",
+      "resource": {
+       "id": "fighter-second-wind",
+       "name": "Second Wind",
+       "description": "Bonus action to regain 1d10 + fighter level hit points.",
+       "max": "1",
+       "recharge": "short",
+       "display": "uses",
+       "actionType": "bonus"
+      }
+     }
+    },
+    {
+     "do": {
+      "kind": "grantAction",
+      "action": {
+       "id": "fighter-second-wind",
+       "name": "Second Wind",
+       "description": "Regain Hit Points equal to 1d10 plus your Fighter level.",
+       "actionType": "bonus",
+       "cost": {
+        "resourceId": "fighter-second-wind",
+        "amount": "1"
+       },
+       "healing": "1d10 + @classLevel"
+      }
+     }
+    }
+   ],
+   "action-surge-2": [
+    {
+     "do": {
+      "kind": "grantResource",
+      "resource": {
+       "id": "fighter-action-surge",
+       "name": "Action Surge",
+       "description": "Take one additional action on your turn.",
+       "max": "@classLevel >= 17 ? 2 : 1",
+       "recharge": "short",
+       "display": "uses",
+       "actionType": "action"
+      }
+     }
+    },
+    {
+     "do": {
+      "kind": "grantAction",
+      "action": {
+       "id": "fighter-action-surge",
+       "name": "Action Surge",
+       "description": "On your turn, take one additional action except the Magic action. (At level 17 you can use this twice per rest, but only once per turn.)",
+       "actionType": "free",
+       "cost": {
+        "resourceId": "fighter-action-surge",
+        "amount": "1"
+       }
+      }
+     }
+    }
+   ],
+   "tactical-mind-2": [
+    {
+     "do": {
+      "kind": "grantAction",
+      "action": {
+       "id": "fighter-tactical-mind",
+       "name": "Tactical Mind",
+       "description": "When you fail an ability check, expend a Second Wind use to add 1d10 to the roll. If the check still fails, the use is not expended.",
+       "actionType": "free",
+       "cost": {
+        "resourceId": "fighter-second-wind",
+        "amount": "1"
+       }
+      }
+     }
+    }
+   ],
+   "indomitable-9": [
+    {
+     "do": {
+      "kind": "grantResource",
+      "resource": {
+       "id": "fighter-indomitable",
+       "name": "Indomitable",
+       "description": "Reroll a failed saving throw — you must use the new roll.",
+       "max": "@classLevel >= 17 ? 3 : @classLevel >= 13 ? 2 : 1",
+       "recharge": "long",
+       "display": "uses"
+      }
+     }
+    },
+    {
+     "do": {
+      "kind": "grantAction",
+      "action": {
+       "id": "fighter-indomitable",
+       "name": "Indomitable",
+       "description": "Reroll a failed saving throw with a bonus equal to your Fighter level; you must use the new roll.",
+       "actionType": "free",
+       "cost": {
+        "resourceId": "fighter-indomitable",
+        "amount": "1"
+       }
+      }
+     }
+    }
+   ]
+  },
+  "monk": {
+   "martial-arts-1": [
+    {
+     "when": {
+      "kind": "not",
+      "of": {
+       "kind": "any",
+       "of": [
+        {
+         "kind": "equipped",
+         "filter": {
+          "armorCategories": [
+           "light",
+           "medium",
+           "heavy"
+          ]
+         }
+        },
+        {
+         "kind": "equipped",
+         "filter": {
+          "armorCategories": [
+           "shield"
+          ]
+         }
+        }
+       ]
+      }
+     },
+     "do": {
+      "kind": "grantAttack",
+      "attack": {
+       "id": "martial-arts",
+       "name": "Unarmed Strike",
+       "range": "melee",
+       "abilities": [
+        "str",
+        "dex"
+       ],
+       "damage": "1d@table.martialArts",
+       "damageType": "Bludgeoning",
+       "replaces": "unarmed-strike"
+      }
+     }
+    },
+    {
+     "when": {
+      "kind": "not",
+      "of": {
+       "kind": "any",
+       "of": [
+        {
+         "kind": "equipped",
+         "filter": {
+          "armorCategories": [
+           "light",
+           "medium",
+           "heavy"
+          ]
+         }
+        },
+        {
+         "kind": "equipped",
+         "filter": {
+          "armorCategories": [
+           "shield"
+          ]
+         }
+        }
+       ]
+      }
+     },
+     "do": {
+      "kind": "attackAbility",
+      "ability": "dex",
+      "appliesTo": {
+       "range": "melee",
+       "kinds": [
+        "weapon"
+       ],
+       "item": {
+        "weaponCategories": [
+         "simple"
+        ]
+       }
+      }
+     }
+    },
+    {
+     "when": {
+      "kind": "not",
+      "of": {
+       "kind": "any",
+       "of": [
+        {
+         "kind": "equipped",
+         "filter": {
+          "armorCategories": [
+           "light",
+           "medium",
+           "heavy"
+          ]
+         }
+        },
+        {
+         "kind": "equipped",
+         "filter": {
+          "armorCategories": [
+           "shield"
+          ]
+         }
+        }
+       ]
+      }
+     },
+     "do": {
+      "kind": "attackAbility",
+      "ability": "dex",
+      "appliesTo": {
+       "kinds": [
+        "weapon"
+       ],
+       "item": {
+        "weaponCategories": [
+         "martial"
+        ],
+        "properties": [
+         "light"
+        ]
+       }
+      }
+     }
+    },
+    {
+     "when": {
+      "kind": "not",
+      "of": {
+       "kind": "any",
+       "of": [
+        {
+         "kind": "equipped",
+         "filter": {
+          "armorCategories": [
+           "light",
+           "medium",
+           "heavy"
+          ]
+         }
+        },
+        {
+         "kind": "equipped",
+         "filter": {
+          "armorCategories": [
+           "shield"
+          ]
+         }
+        }
+       ]
+      }
+     },
+     "do": {
+      "kind": "grantAction",
+      "action": {
+       "id": "monk-bonus-unarmed-strike",
+       "name": "Bonus Unarmed Strike",
+       "description": "Martial Arts: when you take the Attack action and use only Unarmed Strikes or Monk weapons, you can make one Unarmed Strike as a Bonus Action. Requires no armor and no Shield.",
+       "actionType": "bonus",
+       "attackBonus": "@prof + max(@str.mod, @dex.mod)",
+       "damage": "1d@table.martialArts + max(@str.mod, @dex.mod)",
+       "damageType": "Bludgeoning"
+      }
+     }
+    }
+   ],
+   "uncanny-metabolism-2": [
+    {
+     "do": {
+      "kind": "grantResource",
+      "resource": {
+       "id": "monk-uncanny-metabolism",
+       "name": "Uncanny Metabolism",
+       "max": "1",
+       "recharge": "long",
+       "display": "uses"
+      }
+     }
+    },
+    {
+     "do": {
+      "kind": "grantAction",
+      "action": {
+       "id": "monk-uncanny-metabolism",
+       "name": "Uncanny Metabolism",
+       "description": "When you roll Initiative: regain all expended Focus Points and heal a Martial Arts die plus your Monk level.",
+       "actionType": "free",
+       "cost": {
+        "resourceId": "monk-uncanny-metabolism",
+        "amount": "1"
+       },
+       "healing": "1d@table.martialArts + @classLevel",
+       "restores": [
+        {
+         "resourceId": "monk-ki",
+         "amount": "@resource.monk-ki.max"
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "deflect-attacks-3": [
+    {
+     "do": {
+      "kind": "grantAction",
+      "action": {
+       "id": "monk-deflect-attacks",
+       "name": "Deflect Attacks",
+       "description": "Reduce the damage of an attack that hits you by 1d10 + your Dexterity modifier + your Monk level.",
+       "actionType": "reaction",
+       "damage": "1d10 + @dex.mod + @classLevel"
+      }
+     }
+    },
+    {
+     "do": {
+      "kind": "grantAction",
+      "action": {
+       "id": "monk-deflect-redirect",
+       "name": "Deflect Attacks (redirect)",
+       "description": "If Deflect Attacks reduced the damage to 0, spend 1 Focus Point to redirect it at a creature within 60 feet (Dexterity save).",
+       "actionType": "free",
+       "cost": {
+        "resourceId": "monk-ki",
+        "amount": "1"
+       },
+       "saveDc": "8 + @wis.mod + @prof",
+       "saveAbility": "dex",
+       "damage": "2d@table.martialArts + @dex.mod",
+       "range": "60"
+      }
+     }
+    }
+   ],
+   "stunning-strike-5": [
+    {
+     "do": {
+      "kind": "grantAction",
+      "action": {
+       "id": "monk-stunning-strike",
+       "name": "Stunning Strike",
+       "description": "On a hit, spend 1 Focus Point: the target makes a Constitution save or is Stunned until the start of your next turn.",
+       "actionType": "free",
+       "cost": {
+        "resourceId": "monk-ki",
+        "amount": "1"
+       },
+       "saveDc": "8 + @wis.mod + @prof",
+       "saveAbility": "con"
+      }
+     }
+    }
+   ],
+   "superior-defense-18": [
+    {
+     "do": {
+      "kind": "grantToggle",
+      "toggle": {
+       "id": "monk-superior-defense",
+       "name": "Superior Defense",
+       "description": "For 1 minute you have Resistance to all damage except Force.",
+       "actionType": "free",
+       "cost": {
+        "resourceId": "monk-ki",
+        "amount": "3"
+       },
+       "effects": [
+        {
+         "do": {
+          "kind": "damageRelation",
+          "damageType": "Acid",
+          "relation": "resistance"
+         }
+        },
+        {
+         "do": {
+          "kind": "damageRelation",
+          "damageType": "Bludgeoning",
+          "relation": "resistance"
+         }
+        },
+        {
+         "do": {
+          "kind": "damageRelation",
+          "damageType": "Cold",
+          "relation": "resistance"
+         }
+        },
+        {
+         "do": {
+          "kind": "damageRelation",
+          "damageType": "Fire",
+          "relation": "resistance"
+         }
+        },
+        {
+         "do": {
+          "kind": "damageRelation",
+          "damageType": "Lightning",
+          "relation": "resistance"
+         }
+        },
+        {
+         "do": {
+          "kind": "damageRelation",
+          "damageType": "Necrotic",
+          "relation": "resistance"
+         }
+        },
+        {
+         "do": {
+          "kind": "damageRelation",
+          "damageType": "Piercing",
+          "relation": "resistance"
+         }
+        },
+        {
+         "do": {
+          "kind": "damageRelation",
+          "damageType": "Poison",
+          "relation": "resistance"
+         }
+        },
+        {
+         "do": {
+          "kind": "damageRelation",
+          "damageType": "Psychic",
+          "relation": "resistance"
+         }
+        },
+        {
+         "do": {
+          "kind": "damageRelation",
+          "damageType": "Radiant",
+          "relation": "resistance"
+         }
+        },
+        {
+         "do": {
+          "kind": "damageRelation",
+          "damageType": "Slashing",
+          "relation": "resistance"
+         }
+        },
+        {
+         "do": {
+          "kind": "damageRelation",
+          "damageType": "Thunder",
+          "relation": "resistance"
+         }
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  "paladin": {
+   "lay-on-hands-1": [
+    {
+     "do": {
+      "kind": "grantResource",
+      "resource": {
+       "id": "paladin-lay-on-hands",
+       "name": "Lay on Hands",
+       "description": "A pool of healing power — touch a creature to restore HP from the pool, 5 points to cure one disease or neutralize one poison.",
+       "max": "@classLevel * 5",
+       "recharge": "long",
+       "display": "pool",
+       "actionType": "action"
+      }
+     }
+    },
+    {
+     "do": {
+      "kind": "grantAction",
+      "action": {
+       "id": "paladin-lay-on-hands",
+       "name": "Lay on Hands",
+       "description": "Touch a creature and spend any number of Hit Points from your pool to restore that many Hit Points to it. Spend 5 to remove the Poisoned condition instead.",
+       "actionType": "bonus",
+       "spend": {
+        "resourceId": "paladin-lay-on-hands",
+        "min": "1",
+        "max": "@classLevel * 5"
+       },
+       "healing": "@spent",
+       "range": "5"
+      }
+     }
+    }
+   ],
+   "divine-sense-1": [
+    {
+     "do": {
+      "kind": "grantResource",
+      "resource": {
+       "id": "paladin-divine-sense",
+       "name": "Divine Sense",
+       "description": "Action to detect celestials, fiends, and undead within 60 ft.",
+       "max": "1 + max(0, @cha.mod)",
+       "recharge": "long",
+       "display": "uses",
+       "actionType": "action"
+      }
+     }
+    },
+    {
+     "do": {
+      "kind": "grantAction",
+      "action": {
+       "id": "paladin-divine-sense",
+       "name": "Divine Sense",
+       "description": "Detect Celestials, Fiends and Undead within 60 feet (and consecrated or desecrated places) that are not behind Total Cover.",
+       "actionType": "bonus",
+       "cost": {
+        "resourceId": "paladin-divine-sense",
+        "amount": "1"
+       },
+       "range": "60",
+       "duration": "Until the end of your next turn"
+      }
+     }
+    }
+   ],
+   "paladins-smite-2": [
+    {
+     "do": {
+      "kind": "grantResource",
+      "resource": {
+       "id": "paladin-free-smite",
+       "name": "Divine Smite (free cast)",
+       "max": "1",
+       "recharge": "long",
+       "display": "uses"
+      }
+     }
+    }
+   ],
+   "abjure-foes-9": [
+    {
+     "do": {
+      "kind": "grantAction",
+      "action": {
+       "id": "paladin-abjure-foes",
+       "name": "Abjure Foes",
+       "description": "Creatures of your choice within 60 feet make a Wisdom save or have the Frightened condition for 1 minute.",
+       "actionType": "action",
+       "cost": {
+        "resourceId": "paladin-channel-divinity",
+        "amount": "1"
+       },
+       "saveDc": "8 + @cha.mod + @prof",
+       "saveAbility": "wis",
+       "area": "60"
+      }
+     }
+    }
+   ],
+   "radiant-strikes-11": [
+    {
+     "do": {
+      "kind": "extraDamage",
+      "damage": "1d8",
+      "damageType": "Radiant",
+      "appliesTo": {
+       "range": "melee",
+       "kinds": [
+        "weapon"
+       ]
+      }
+     }
+    },
+    {
+     "do": {
+      "kind": "extraDamage",
+      "damage": "1d8",
+      "damageType": "Radiant",
+      "appliesTo": {
+       "kinds": [
+        "unarmed"
+       ]
+      }
+     }
+    }
+   ]
+  },
+  "ranger": {
+   "favored-enemy-1": [
+    {
+     "do": {
+      "kind": "grantSpells",
+      "spellIds": [
+       "hunters-mark"
+      ],
+      "alwaysPrepared": true,
+      "free": true
+     }
+    },
+    {
+     "do": {
+      "kind": "grantResource",
+      "resource": {
+       "id": "ranger-favored-enemy",
+       "name": "Favored Enemy (free Hunter's Mark)",
+       "max": "2 + (@classLevel >= 5) + (@classLevel >= 9) + (@classLevel >= 13) + (@classLevel >= 17)",
+       "recharge": "long",
+       "display": "uses"
+      }
+     }
+    }
+   ],
+   "tireless-10": [
+    {
+     "do": {
+      "kind": "grantResource",
+      "resource": {
+       "id": "ranger-tireless",
+       "name": "Tireless",
+       "max": "max(1, @wis.mod)",
+       "recharge": "long",
+       "display": "uses"
+      }
+     }
+    },
+    {
+     "do": {
+      "kind": "grantAction",
+      "action": {
+       "id": "ranger-tireless",
+       "name": "Tireless",
+       "description": "Give yourself Temporary Hit Points.",
+       "actionType": "action",
+       "cost": {
+        "resourceId": "ranger-tireless",
+        "amount": "1"
+       },
+       "tempHp": "1d8 + @wis.mod"
+      }
+     }
+    }
+   ],
+   "natures-veil-14": [
+    {
+     "do": {
+      "kind": "grantResource",
+      "resource": {
+       "id": "ranger-natures-veil",
+       "name": "Nature's Veil",
+       "max": "@prof",
+       "recharge": "long",
+       "display": "uses"
+      }
+     }
+    },
+    {
+     "do": {
+      "kind": "grantAction",
+      "action": {
+       "id": "ranger-natures-veil",
+       "name": "Nature's Veil",
+       "description": "Become Invisible until the end of your next turn.",
+       "actionType": "bonus",
+       "cost": {
+        "resourceId": "ranger-natures-veil",
+        "amount": "1"
+       }
+      }
+     }
+    }
+   ]
+  },
+  "rogue": {
+   "cunning-action-2": [
+    {
+     "do": {
+      "kind": "grantAction",
+      "action": {
+       "id": "rogue-cunning-action",
+       "name": "Cunning Action",
+       "description": "Take the Dash, Disengage or Hide action.",
+       "actionType": "bonus"
+      }
+     }
+    }
+   ],
+   "steady-aim-3": [
+    {
+     "do": {
+      "kind": "grantToggle",
+      "toggle": {
+       "id": "rogue-steady-aim",
+       "name": "Steady Aim",
+       "description": "Advantage on your next attack roll this turn. You can only use this if you have not moved, and your Speed is 0 until the end of the turn.",
+       "actionType": "bonus",
+       "effects": [
+        {
+         "do": {
+          "kind": "rollMode",
+          "target": "attack",
+          "mode": "advantage"
+         }
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "uncanny-dodge-5": [
+    {
+     "do": {
+      "kind": "grantAction",
+      "action": {
+       "id": "rogue-uncanny-dodge",
+       "name": "Uncanny Dodge",
+       "description": "Halve the damage of an attack that hits you.",
+       "actionType": "reaction"
+      }
+     }
+    }
+   ],
+   "stroke-of-luck-20": [
+    {
+     "do": {
+      "kind": "grantResource",
+      "resource": {
+       "id": "rogue-stroke-of-luck",
+       "name": "Stroke of Luck",
+       "max": "1",
+       "recharge": "short",
+       "display": "uses"
+      }
+     }
+    },
+    {
+     "do": {
+      "kind": "grantAction",
+      "action": {
+       "id": "rogue-stroke-of-luck",
+       "name": "Stroke of Luck",
+       "description": "Turn a failed D20 Test into a 20.",
+       "actionType": "free",
+       "cost": {
+        "resourceId": "rogue-stroke-of-luck",
+        "amount": "1"
+       }
+      }
+     }
+    }
+   ]
+  },
+  "sorcerer": {
+   "innate-sorcery-1": [
+    {
+     "do": {
+      "kind": "grantResource",
+      "resource": {
+       "id": "sorcerer-innate-sorcery",
+       "name": "Innate Sorcery",
+       "max": "2",
+       "recharge": "long",
+       "display": "uses"
+      }
+     }
+    },
+    {
+     "do": {
+      "kind": "grantToggle",
+      "toggle": {
+       "id": "sorcerer-innate-sorcery",
+       "name": "Innate Sorcery",
+       "description": "For 1 minute: +1 to your spell save DC and Advantage on the attack rolls of Sorcerer spells.",
+       "actionType": "bonus",
+       "cost": {
+        "resourceId": "sorcerer-innate-sorcery",
+        "amount": "1"
+       },
+       "effects": [
+        {
+         "do": {
+          "kind": "modify",
+          "target": "spell.dc",
+          "op": "add",
+          "value": "1"
+         }
+        },
+        {
+         "do": {
+          "kind": "rollMode",
+          "target": "attack",
+          "mode": "advantage",
+          "appliesTo": {
+           "kinds": [
+            "spell"
+           ]
+          }
+         }
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "sorcerous-restoration-5": [
+    {
+     "do": {
+      "kind": "grantResource",
+      "resource": {
+       "id": "sorcerer-sorcerous-restoration",
+       "name": "Sorcerous Restoration",
+       "max": "1",
+       "recharge": "long",
+       "display": "uses"
+      }
+     }
+    },
+    {
+     "do": {
+      "kind": "grantAction",
+      "action": {
+       "id": "sorcerer-sorcerous-restoration",
+       "name": "Sorcerous Restoration",
+       "description": "On finishing a Short Rest, regain Sorcery Points equal to half your Sorcerer level (rounded down).",
+       "actionType": "free",
+       "cost": {
+        "resourceId": "sorcerer-sorcerous-restoration",
+        "amount": "1"
+       },
+       "restores": [
+        {
+         "resourceId": "sorcerer-sorcery-points",
+         "amount": "floor(@classLevel / 2)"
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  "warlock": {
+   "magical-cunning-2": [
+    {
+     "do": {
+      "kind": "grantResource",
+      "resource": {
+       "id": "warlock-magical-cunning",
+       "name": "Magical Cunning",
+       "max": "1",
+       "recharge": "long",
+       "display": "uses"
+      }
+     }
+    },
+    {
+     "do": {
+      "kind": "grantAction",
+      "action": {
+       "id": "warlock-magical-cunning",
+       "name": "Magical Cunning",
+       "description": "Spend 1 minute in an esoteric rite to regain expended Pact Magic slots (half your maximum, rounded up; all of them with Eldritch Master).",
+       "actionType": "action",
+       "cost": {
+        "resourceId": "warlock-magical-cunning",
+        "amount": "1"
+       },
+       "duration": "1 minute"
+      }
+     }
+    }
+   ]
+  },
+  "wizard": {
+   "arcane-recovery-1": [
+    {
+     "do": {
+      "kind": "grantResource",
+      "resource": {
+       "id": "wizard-arcane-recovery",
+       "name": "Arcane Recovery",
+       "description": "Once per day, on a short rest, recover expended spell slots with a combined level ≤ half your wizard level (rounded up).",
+       "max": "1",
+       "recharge": "long",
+       "display": "uses"
+      }
+     }
+    },
+    {
+     "do": {
+      "kind": "grantAction",
+      "action": {
+       "id": "wizard-arcane-recovery",
+       "name": "Arcane Recovery",
+       "description": "On finishing a Short Rest, recover expended spell slots with a combined level up to half your Wizard level (rounded up); none can be level 6 or higher.",
+       "actionType": "free",
+       "cost": {
+        "resourceId": "wizard-arcane-recovery",
+        "amount": "1"
+       }
+      }
+     }
+    }
+   ],
+   "scholar-2": [
+    {
+     "do": {
+      "kind": "grantChoice",
+      "choice": {
+       "id": "scholar",
+       "label": "Scholar (Expertise)",
+       "from": {
+        "kind": "skills",
+        "skillIds": [
+         "arcana",
+         "history",
+         "investigation",
+         "medicine",
+         "nature",
+         "religion"
+        ],
+        "proficientOnly": true
+       },
+       "onPick": [
+        {
+         "do": {
+          "kind": "proficiency",
+          "category": "skill",
+          "value": "$pick",
+          "level": "expertise"
+         }
+        }
+       ]
+      }
+     }
+    }
+   ]
+  }
+ },
+ "subclasses": {
+  "berserker": {
+   "frenzy-3": [
+    {
+     "when": {
+      "kind": "all",
+      "of": [
+       {
+        "kind": "toggle",
+        "toggleId": "barbarian-rage"
+       },
+       {
+        "kind": "toggle",
+        "toggleId": "barbarian-reckless-attack"
+       }
+      ]
+     },
+     "do": {
+      "kind": "extraDamage",
+      "damage": "(@table.rageDamage)d6",
+      "appliesTo": {
+       "range": "melee",
+       "abilities": [
+        "str"
+       ],
+       "kinds": [
+        "weapon",
+        "unarmed"
+       ]
+      }
+     }
+    },
+    {
+     "do": {
+      "kind": "note",
+      "text": "Frenzy: the extra damage applies only to the first target you hit on your turn."
+     }
+    }
+   ],
+   "intimidating-presence-14": [
+    {
+     "do": {
+      "kind": "grantResource",
+      "resource": {
+       "id": "berserker-intimidating-presence",
+       "name": "Intimidating Presence",
+       "max": "1",
+       "recharge": "long",
+       "display": "uses"
+      }
+     }
+    },
+    {
+     "do": {
+      "kind": "grantAction",
+      "action": {
+       "id": "berserker-intimidating-presence",
+       "name": "Intimidating Presence",
+       "description": "Creatures of your choice in a 30-foot Emanation make a Wisdom save or are Frightened for 1 minute. Spend a Rage use (no action) to restore this feature.",
+       "actionType": "bonus",
+       "cost": {
+        "resourceId": "berserker-intimidating-presence",
+        "amount": "1"
+       },
+       "saveDc": "8 + @str.mod + @prof",
+       "saveAbility": "wis",
+       "area": "30"
+      }
+     }
+    }
+   ]
+  },
+  "lore": {
+   "cutting-words-3": [
+    {
+     "do": {
+      "kind": "grantAction",
+      "action": {
+       "id": "lore-cutting-words",
+       "name": "Cutting Words",
+       "description": "Expend a Bardic Inspiration use and subtract the die from a creature's damage roll, ability check or attack roll.",
+       "actionType": "reaction",
+       "cost": {
+        "resourceId": "bard-inspiration",
+        "amount": "1"
+       },
+       "range": "60"
+      }
+     }
+    }
+   ]
+  },
+  "life": {
+   "life-domain-spells-3": [
+    {
+     "when": {
+      "kind": "classLevel",
+      "classId": "cleric",
+      "min": 3
+     },
+     "do": {
+      "kind": "grantSpells",
+      "spellIds": [
+       "aid",
+       "bless",
+       "cure-wounds",
+       "lesser-restoration"
+      ],
+      "alwaysPrepared": true,
+      "free": true
+     }
+    },
+    {
+     "when": {
+      "kind": "classLevel",
+      "classId": "cleric",
+      "min": 5
+     },
+     "do": {
+      "kind": "grantSpells",
+      "spellIds": [
+       "mass-healing-word",
+       "revivify"
+      ],
+      "alwaysPrepared": true,
+      "free": true
+     }
+    },
+    {
+     "when": {
+      "kind": "classLevel",
+      "classId": "cleric",
+      "min": 7
+     },
+     "do": {
+      "kind": "grantSpells",
+      "spellIds": [
+       "death-ward"
+      ],
+      "alwaysPrepared": true,
+      "free": true
+     }
+    },
+    {
+     "when": {
+      "kind": "classLevel",
+      "classId": "cleric",
+      "min": 9
+     },
+     "do": {
+      "kind": "grantSpells",
+      "spellIds": [
+       "greater-restoration",
+       "mass-cure-wounds"
+      ],
+      "alwaysPrepared": true,
+      "free": true
+     }
+    }
+   ],
+   "preserve-life-3": [
+    {
+     "do": {
+      "kind": "grantAction",
+      "action": {
+       "id": "life-preserve-life",
+       "name": "Preserve Life",
+       "description": "Divide this healing among Bloodied creatures within 30 feet. It can't raise a creature above half its Hit Point maximum.",
+       "actionType": "action",
+       "cost": {
+        "resourceId": "cleric-channel-divinity",
+        "amount": "1"
+       },
+       "healing": "5 * @classLevel",
+       "range": "30"
+      }
+     }
+    }
+   ]
+  },
+  "land": {
+   "lands-aid-3": [
+    {
+     "do": {
+      "kind": "grantAction",
+      "action": {
+       "id": "land-lands-aid",
+       "name": "Land's Aid",
+       "description": "Each creature of your choice in the Sphere makes a Constitution save (Necrotic damage, half on a success); one creature of your choice regains the same number of dice in Hit Points.",
+       "actionType": "action",
+       "cost": {
+        "resourceId": "druid-wild-shape",
+        "amount": "1"
+       },
+       "saveDc": "8 + @wis.mod + @prof",
+       "saveAbility": "con",
+       "damage": "(2 + (@classLevel >= 10) + (@classLevel >= 14))d6",
+       "damageType": "Necrotic",
+       "healing": "(2 + (@classLevel >= 10) + (@classLevel >= 14))d6",
+       "range": "60",
+       "area": "10"
+      }
+     }
+    }
+   ],
+   "natural-recovery-6": [
+    {
+     "do": {
+      "kind": "grantResource",
+      "resource": {
+       "id": "land-natural-recovery",
+       "name": "Natural Recovery",
+       "max": "1",
+       "recharge": "long",
+       "display": "uses"
+      }
+     }
+    }
+   ],
+   "natures-ward-10": [
+    {
+     "do": {
+      "kind": "conditionImmunity",
+      "conditionId": "poisoned"
+     }
+    }
+   ],
+   "natures-sanctuary-14": [
+    {
+     "do": {
+      "kind": "grantAction",
+      "action": {
+       "id": "land-natures-sanctuary",
+       "name": "Nature's Sanctuary",
+       "description": "Spectral trees and vines fill a 15-foot Cube. You and allies inside have Half Cover and your Nature's Ward Resistance.",
+       "actionType": "action",
+       "cost": {
+        "resourceId": "druid-wild-shape",
+        "amount": "1"
+       },
+       "range": "120",
+       "area": "15",
+       "duration": "1 minute"
+      }
+     }
+    }
+   ]
+  },
+  "champion": {
+   "survivor-18": [
+    {
+     "do": {
+      "kind": "rollMode",
+      "target": "deathSave",
+      "mode": "advantage"
+     }
+    },
+    {
+     "do": {
+      "kind": "note",
+      "text": "Survivor: a death save of 18–20 counts as a 20, and you regain 5 + Con modifier HP at the start of each turn while Bloodied (with at least 1 HP)."
+     }
+    }
+   ]
+  },
+  "open-hand": {
+   "wholeness-of-body-6": [
+    {
+     "do": {
+      "kind": "grantResource",
+      "resource": {
+       "id": "open-hand-wholeness-of-body",
+       "name": "Wholeness of Body",
+       "max": "max(1, @wis.mod)",
+       "recharge": "long",
+       "display": "uses"
+      }
+     }
+    },
+    {
+     "do": {
+      "kind": "grantAction",
+      "action": {
+       "id": "open-hand-wholeness-of-body",
+       "name": "Wholeness of Body",
+       "description": "Roll your Martial Arts die and regain that many Hit Points plus your Wisdom modifier (minimum 1).",
+       "actionType": "bonus",
+       "cost": {
+        "resourceId": "open-hand-wholeness-of-body",
+        "amount": "1"
+       },
+       "healing": "1d@table.martialArts + max(1, @wis.mod)"
+      }
+     }
+    }
+   ],
+   "quivering-palm-17": [
+    {
+     "do": {
+      "kind": "grantAction",
+      "action": {
+       "id": "open-hand-quivering-palm",
+       "name": "Quivering Palm",
+       "description": "Spend 4 Focus Points when you hit with an Unarmed Strike to start the vibrations. Later end them as an action: Constitution save for 10d12 Force damage (half on a success).",
+       "actionType": "free",
+       "cost": {
+        "resourceId": "monk-ki",
+        "amount": "4"
+       },
+       "saveDc": "8 + @wis.mod + @prof",
+       "saveAbility": "con",
+       "damage": "10d12",
+       "damageType": "Force"
+      }
+     }
+    }
+   ]
+  },
+  "devotion": {
+   "sacred-weapon-3": [
+    {
+     "do": {
+      "kind": "grantToggle",
+      "toggle": {
+       "id": "devotion-sacred-weapon",
+       "name": "Sacred Weapon",
+       "description": "For 10 minutes a Melee weapon you hold gains your Charisma modifier (minimum +1) on attack rolls, and it sheds light.",
+       "actionType": "free",
+       "cost": {
+        "resourceId": "paladin-channel-divinity",
+        "amount": "1"
+       },
+       "effects": [
+        {
+         "do": {
+          "kind": "modify",
+          "target": "attack.bonus",
+          "op": "add",
+          "value": "max(1, @cha.mod)",
+          "appliesTo": {
+           "range": "melee",
+           "kinds": [
+            "weapon"
+           ]
+          }
+         }
+        }
+       ]
+      }
+     }
+    }
+   ],
+   "holy-nimbus-20": [
+    {
+     "do": {
+      "kind": "grantResource",
+      "resource": {
+       "id": "devotion-holy-nimbus",
+       "name": "Holy Nimbus",
+       "max": "1",
+       "recharge": "long",
+       "display": "uses"
+      }
+     }
+    },
+    {
+     "do": {
+      "kind": "grantToggle",
+      "toggle": {
+       "id": "devotion-holy-nimbus",
+       "name": "Holy Nimbus",
+       "description": "For 10 minutes: Advantage on saves forced by Fiends and Undead; enemies that start their turn in your aura take Radiant damage equal to your Charisma modifier + Proficiency Bonus.",
+       "actionType": "bonus",
+       "cost": {
+        "resourceId": "devotion-holy-nimbus",
+        "amount": "1"
+       },
+       "effects": []
+      }
+     }
+    }
+   ]
+  },
+  "draconic": {
+   "draconic-spells-3": [
+    {
+     "when": {
+      "kind": "classLevel",
+      "classId": "sorcerer",
+      "min": 3
+     },
+     "do": {
+      "kind": "grantSpells",
+      "spellIds": [
+       "alter-self",
+       "chromatic-orb",
+       "command"
+      ],
+      "alwaysPrepared": true,
+      "free": true
+     }
+    },
+    {
+     "when": {
+      "kind": "classLevel",
+      "classId": "sorcerer",
+      "min": 5
+     },
+     "do": {
+      "kind": "grantSpells",
+      "spellIds": [
+       "fear",
+       "fly"
+      ],
+      "alwaysPrepared": true,
+      "free": true
+     }
+    },
+    {
+     "when": {
+      "kind": "classLevel",
+      "classId": "sorcerer",
+      "min": 7
+     },
+     "do": {
+      "kind": "grantSpells",
+      "spellIds": [
+       "arcane-eye"
+      ],
+      "alwaysPrepared": true,
+      "free": true
+     }
+    },
+    {
+     "when": {
+      "kind": "classLevel",
+      "classId": "sorcerer",
+      "min": 9
+     },
+     "do": {
+      "kind": "grantSpells",
+      "spellIds": [
+       "legend-lore"
+      ],
+      "alwaysPrepared": true,
+      "free": true
+     }
+    }
+   ],
+   "dragon-wings-14": [
+    {
+     "do": {
+      "kind": "grantResource",
+      "resource": {
+       "id": "draconic-dragon-wings",
+       "name": "Dragon Wings",
+       "max": "1",
+       "recharge": "long",
+       "display": "uses"
+      }
+     }
+    },
+    {
+     "do": {
+      "kind": "grantToggle",
+      "toggle": {
+       "id": "draconic-dragon-wings",
+       "name": "Dragon Wings",
+       "description": "Sprout wings for 1 hour: Fly Speed 60 feet. Once per Long Rest, or again by spending 3 Sorcery Points (spend those by hand).",
+       "actionType": "bonus",
+       "cost": {
+        "resourceId": "draconic-dragon-wings",
+        "amount": "1"
+       },
+       "effects": [
+        {
+         "do": {
+          "kind": "modify",
+          "target": "speed.fly",
+          "op": "set",
+          "value": "60"
+         }
+        }
+       ]
+      }
+     }
+    }
+   ]
+  },
+  "fiend": {
+   "dark-ones-blessing-3": [
+    {
+     "do": {
+      "kind": "grantAction",
+      "action": {
+       "id": "fiend-dark-ones-blessing",
+       "name": "Dark One's Blessing",
+       "description": "When you or an ally within 10 feet reduces an enemy to 0 HP, gain Temporary Hit Points.",
+       "actionType": "free",
+       "tempHp": "max(1, @cha.mod + @classLevel)"
+      }
+     }
+    }
+   ],
+   "dark-ones-own-luck-6": [
+    {
+     "do": {
+      "kind": "grantResource",
+      "resource": {
+       "id": "fiend-dark-ones-own-luck",
+       "name": "Dark One's Own Luck",
+       "max": "max(1, @cha.mod)",
+       "recharge": "long",
+       "display": "uses"
+      }
+     }
+    },
+    {
+     "do": {
+      "kind": "grantAction",
+      "action": {
+       "id": "fiend-dark-ones-own-luck",
+       "name": "Dark One's Own Luck",
+       "description": "Add 1d10 to an ability check or saving throw after seeing the roll.",
+       "actionType": "free",
+       "cost": {
+        "resourceId": "fiend-dark-ones-own-luck",
+        "amount": "1"
+       }
+      }
+     }
+    }
+   ],
+   "fiendish-resilience-10": [
+    {
+     "do": {
+      "kind": "grantChoice",
+      "choice": {
+       "id": "option",
+       "label": "Fiendish Resilience",
+       "from": {
+        "kind": "optionList",
+        "listId": "fiend-fiendish-resilience"
+       }
+      }
+     }
+    }
+   ],
+   "hurl-through-hell-14": [
+    {
+     "do": {
+      "kind": "grantResource",
+      "resource": {
+       "id": "fiend-hurl-through-hell",
+       "name": "Hurl Through Hell",
+       "max": "1",
+       "recharge": "long",
+       "display": "uses"
+      }
+     }
+    },
+    {
+     "do": {
+      "kind": "grantAction",
+      "action": {
+       "id": "fiend-hurl-through-hell",
+       "name": "Hurl Through Hell",
+       "description": "On a hit: the target makes a Charisma save or is hurled through the Lower Planes, taking Psychic damage (unless it is a Fiend) and being Incapacitated until the end of your next turn. Again by expending a Pact Magic slot.",
+       "actionType": "free",
+       "cost": {
+        "resourceId": "fiend-hurl-through-hell",
+        "amount": "1"
+       },
+       "saveDc": "8 + @cha.mod + @prof",
+       "saveAbility": "cha",
+       "damage": "8d10",
+       "damageType": "Psychic"
+      }
+     }
+    }
+   ]
+  }
+ },
+ "species": {
+  "goliath": {
+   "giant-ancestry": [
+    {
+     "do": {
+      "kind": "grantChoice",
+      "choice": {
+       "id": "ancestry",
+       "label": "Giant Ancestry",
+       "from": {
+        "kind": "optionList",
+        "listId": "goliath-giant-ancestries"
+       }
+      }
+     }
+    }
+   ],
+   "large-form": [
+    {
+     "when": {
+      "kind": "level",
+      "min": 5
+     },
+     "do": {
+      "kind": "grantResource",
+      "resource": {
+       "id": "large-form",
+       "name": "Large Form",
+       "max": "1",
+       "recharge": "long"
+      }
+     }
+    },
+    {
+     "when": {
+      "kind": "level",
+      "min": 5
+     },
+     "do": {
+      "kind": "grantAction",
+      "action": {
+       "id": "goliath-large-form",
+       "name": "Large Form",
+       "description": "Level 5: become Large, if there is room, for 10 minutes: Advantage on Strength checks and Speed +10 feet.",
+       "actionType": "bonus",
+       "cost": {
+        "resourceId": "large-form",
+        "amount": "1"
+       },
+       "duration": "10 minutes"
+      }
+     }
+    }
+   ]
+  },
+  "dragonborn": {
+   "draconic-flight": [
+    {
+     "when": {
+      "kind": "level",
+      "min": 5
+     },
+     "do": {
+      "kind": "grantResource",
+      "resource": {
+       "id": "draconic-flight",
+       "name": "Draconic Flight",
+       "max": "1",
+       "recharge": "long"
+      }
+     }
+    },
+    {
+     "when": {
+      "kind": "level",
+      "min": 5
+     },
+     "do": {
+      "kind": "grantAction",
+      "action": {
+       "id": "dragonborn-draconic-flight",
+       "name": "Draconic Flight",
+       "description": "Level 5: spectral draconic wings give you a Fly Speed equal to your Speed for 10 minutes.",
+       "actionType": "bonus",
+       "cost": {
+        "resourceId": "draconic-flight",
+        "amount": "1"
+       },
+       "duration": "10 minutes"
+      }
+     }
+    }
+   ]
+  },
+  "dwarf": {
+   "stonecunning": [
+    {
+     "do": {
+      "kind": "grantResource",
+      "resource": {
+       "id": "stonecunning",
+       "name": "Stonecunning",
+       "max": "@prof",
+       "recharge": "long"
+      }
+     }
+    },
+    {
+     "do": {
+      "kind": "grantAction",
+      "action": {
+       "id": "dwarf-stonecunning",
+       "name": "Stonecunning",
+       "description": "Gain Tremorsense with a range of 60 feet for 10 minutes while on or touching a stone surface.",
+       "actionType": "bonus",
+       "cost": {
+        "resourceId": "stonecunning",
+        "amount": "1"
+       },
+       "range": "60",
+       "duration": "10 minutes"
+      }
+     }
+    }
+   ]
+  },
+  "orc": {
+   "relentless-endurance": [
+    {
+     "do": {
+      "kind": "grantResource",
+      "resource": {
+       "id": "relentless-endurance",
+       "name": "Relentless Endurance",
+       "max": "1",
+       "recharge": "long"
+      }
+     }
+    },
+    {
+     "do": {
+      "kind": "grantAction",
+      "action": {
+       "id": "orc-relentless-endurance",
+       "name": "Relentless Endurance",
+       "description": "When reduced to 0 Hit Points but not killed outright, drop to 1 Hit Point instead.",
+       "actionType": "reaction",
+       "cost": {
+        "resourceId": "relentless-endurance",
+        "amount": "1"
+       }
+      }
+     }
+    }
+   ]
+  }
+ },
+ "optionLists": [
+  {
+   "id": "cleric-blessed-strikes",
+   "name": "Blessed Strikes",
+   "description": "",
+   "options": [
+    {
+     "id": "divine-strike",
+     "name": "Divine Strike",
+     "description": "Once per turn when you hit with a weapon, deal extra 1d8 Necrotic or Radiant damage (2d8 from level 14).",
+     "effects": [
+      {
+       "do": {
+        "kind": "extraDamage",
+        "damage": "(1 + (@classLevel >= 14))d8",
+        "damageType": "Radiant",
+        "appliesTo": {
+         "kinds": [
+          "weapon"
+         ]
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": "potent-spellcasting",
+     "name": "Potent Spellcasting",
+     "description": "Add your Wisdom modifier to the damage of your Cleric cantrips (from level 14, a cantrip hit also gives a creature within 60 ft Temporary Hit Points equal to twice your Wisdom modifier).",
+     "effects": [
+      {
+       "do": {
+        "kind": "note",
+        "text": "Potent Spellcasting: add your Wisdom modifier to Cleric cantrip damage."
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "druid-elemental-fury",
+   "name": "Elemental Fury",
+   "description": "",
+   "options": [
+    {
+     "id": "primal-strike",
+     "name": "Primal Strike",
+     "description": "Once per turn when you hit with a weapon or a Beast Form attack, deal extra 1d8 Cold, Fire, Lightning or Thunder damage (2d8 from level 15).",
+     "effects": [
+      {
+       "do": {
+        "kind": "extraDamage",
+        "damage": "(1 + (@classLevel >= 15))d8",
+        "appliesTo": {
+         "kinds": [
+          "weapon"
+         ]
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": "potent-spellcasting",
+     "name": "Potent Spellcasting",
+     "description": "Add your Wisdom modifier to the damage of your Druid cantrips (from level 15, a cantrip hit also gives a creature within 300 ft Temporary Hit Points equal to twice your Wisdom modifier).",
+     "effects": [
+      {
+       "do": {
+        "kind": "note",
+        "text": "Potent Spellcasting: add your Wisdom modifier to Druid cantrip damage."
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "land-circle-of-the-land",
+   "name": "Circle of the Land",
+   "description": "",
+   "options": [
+    {
+     "id": "arid",
+     "name": "Arid",
+     "description": "You always have the Arid land spells prepared for your Druid level and lower: 3 Blur, Burning Hands, Fire Bolt; 5 Fireball; 7 Blight; 9 Wall of Stone.",
+     "effects": [
+      {
+       "when": {
+        "kind": "classLevel",
+        "classId": "druid",
+        "min": 3
+       },
+       "do": {
+        "kind": "grantSpells",
+        "spellIds": [
+         "blur",
+         "burning-hands",
+         "fire-bolt"
+        ],
+        "alwaysPrepared": true,
+        "free": true
+       }
+      },
+      {
+       "when": {
+        "kind": "classLevel",
+        "classId": "druid",
+        "min": 5
+       },
+       "do": {
+        "kind": "grantSpells",
+        "spellIds": [
+         "fireball"
+        ],
+        "alwaysPrepared": true,
+        "free": true
+       }
+      },
+      {
+       "when": {
+        "kind": "classLevel",
+        "classId": "druid",
+        "min": 7
+       },
+       "do": {
+        "kind": "grantSpells",
+        "spellIds": [
+         "blight"
+        ],
+        "alwaysPrepared": true,
+        "free": true
+       }
+      },
+      {
+       "when": {
+        "kind": "classLevel",
+        "classId": "druid",
+        "min": 9
+       },
+       "do": {
+        "kind": "grantSpells",
+        "spellIds": [
+         "wall-of-stone"
+        ],
+        "alwaysPrepared": true,
+        "free": true
+       }
+      },
+      {
+       "when": {
+        "kind": "classLevel",
+        "classId": "druid",
+        "min": 10
+       },
+       "do": {
+        "kind": "damageRelation",
+        "damageType": "Fire",
+        "relation": "resistance"
+       }
+      }
+     ]
+    },
+    {
+     "id": "polar",
+     "name": "Polar",
+     "description": "You always have the Polar land spells prepared for your Druid level and lower: 3 Fog Cloud, Hold Person, Ray of Frost; 5 Sleet Storm; 7 Ice Storm; 9 Cone of Cold.",
+     "effects": [
+      {
+       "when": {
+        "kind": "classLevel",
+        "classId": "druid",
+        "min": 3
+       },
+       "do": {
+        "kind": "grantSpells",
+        "spellIds": [
+         "fog-cloud",
+         "hold-person",
+         "ray-of-frost"
+        ],
+        "alwaysPrepared": true,
+        "free": true
+       }
+      },
+      {
+       "when": {
+        "kind": "classLevel",
+        "classId": "druid",
+        "min": 5
+       },
+       "do": {
+        "kind": "grantSpells",
+        "spellIds": [
+         "sleet-storm"
+        ],
+        "alwaysPrepared": true,
+        "free": true
+       }
+      },
+      {
+       "when": {
+        "kind": "classLevel",
+        "classId": "druid",
+        "min": 7
+       },
+       "do": {
+        "kind": "grantSpells",
+        "spellIds": [
+         "ice-storm"
+        ],
+        "alwaysPrepared": true,
+        "free": true
+       }
+      },
+      {
+       "when": {
+        "kind": "classLevel",
+        "classId": "druid",
+        "min": 9
+       },
+       "do": {
+        "kind": "grantSpells",
+        "spellIds": [
+         "cone-of-cold"
+        ],
+        "alwaysPrepared": true,
+        "free": true
+       }
+      },
+      {
+       "when": {
+        "kind": "classLevel",
+        "classId": "druid",
+        "min": 10
+       },
+       "do": {
+        "kind": "damageRelation",
+        "damageType": "Cold",
+        "relation": "resistance"
+       }
+      }
+     ]
+    },
+    {
+     "id": "temperate",
+     "name": "Temperate",
+     "description": "You always have the Temperate land spells prepared for your Druid level and lower: 3 Misty Step, Shocking Grasp, Sleep; 5 Lightning Bolt; 7 Freedom of Movement; 9 Tree Stride.",
+     "effects": [
+      {
+       "when": {
+        "kind": "classLevel",
+        "classId": "druid",
+        "min": 3
+       },
+       "do": {
+        "kind": "grantSpells",
+        "spellIds": [
+         "misty-step",
+         "shocking-grasp",
+         "sleep"
+        ],
+        "alwaysPrepared": true,
+        "free": true
+       }
+      },
+      {
+       "when": {
+        "kind": "classLevel",
+        "classId": "druid",
+        "min": 5
+       },
+       "do": {
+        "kind": "grantSpells",
+        "spellIds": [
+         "lightning-bolt"
+        ],
+        "alwaysPrepared": true,
+        "free": true
+       }
+      },
+      {
+       "when": {
+        "kind": "classLevel",
+        "classId": "druid",
+        "min": 7
+       },
+       "do": {
+        "kind": "grantSpells",
+        "spellIds": [
+         "freedom-of-movement"
+        ],
+        "alwaysPrepared": true,
+        "free": true
+       }
+      },
+      {
+       "when": {
+        "kind": "classLevel",
+        "classId": "druid",
+        "min": 9
+       },
+       "do": {
+        "kind": "grantSpells",
+        "spellIds": [
+         "tree-stride"
+        ],
+        "alwaysPrepared": true,
+        "free": true
+       }
+      },
+      {
+       "when": {
+        "kind": "classLevel",
+        "classId": "druid",
+        "min": 10
+       },
+       "do": {
+        "kind": "damageRelation",
+        "damageType": "Lightning",
+        "relation": "resistance"
+       }
+      }
+     ]
+    },
+    {
+     "id": "tropical",
+     "name": "Tropical",
+     "description": "You always have the Tropical land spells prepared for your Druid level and lower: 3 Acid Splash, Ray of Sickness, Web; 5 Stinking Cloud; 7 Polymorph; 9 Insect Plague.",
+     "effects": [
+      {
+       "when": {
+        "kind": "classLevel",
+        "classId": "druid",
+        "min": 3
+       },
+       "do": {
+        "kind": "grantSpells",
+        "spellIds": [
+         "acid-splash",
+         "web"
+        ],
+        "alwaysPrepared": true,
+        "free": true
+       }
+      },
+      {
+       "when": {
+        "kind": "classLevel",
+        "classId": "druid",
+        "min": 5
+       },
+       "do": {
+        "kind": "grantSpells",
+        "spellIds": [
+         "stinking-cloud"
+        ],
+        "alwaysPrepared": true,
+        "free": true
+       }
+      },
+      {
+       "when": {
+        "kind": "classLevel",
+        "classId": "druid",
+        "min": 7
+       },
+       "do": {
+        "kind": "grantSpells",
+        "spellIds": [
+         "polymorph"
+        ],
+        "alwaysPrepared": true,
+        "free": true
+       }
+      },
+      {
+       "when": {
+        "kind": "classLevel",
+        "classId": "druid",
+        "min": 9
+       },
+       "do": {
+        "kind": "grantSpells",
+        "spellIds": [
+         "insect-plague"
+        ],
+        "alwaysPrepared": true,
+        "free": true
+       }
+      },
+      {
+       "when": {
+        "kind": "classLevel",
+        "classId": "druid",
+        "min": 10
+       },
+       "do": {
+        "kind": "damageRelation",
+        "damageType": "Poison",
+        "relation": "resistance"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "fiend-fiendish-resilience",
+   "name": "Fiendish Resilience",
+   "description": "Choose a damage type other than Force after each Short or Long Rest; change this pick when you rest.",
+   "options": [
+    {
+     "id": "acid",
+     "name": "Acid",
+     "description": "Resistance to Acid damage.",
+     "effects": [
+      {
+       "do": {
+        "kind": "damageRelation",
+        "damageType": "Acid",
+        "relation": "resistance"
+       }
+      }
+     ]
+    },
+    {
+     "id": "bludgeoning",
+     "name": "Bludgeoning",
+     "description": "Resistance to Bludgeoning damage.",
+     "effects": [
+      {
+       "do": {
+        "kind": "damageRelation",
+        "damageType": "Bludgeoning",
+        "relation": "resistance"
+       }
+      }
+     ]
+    },
+    {
+     "id": "cold",
+     "name": "Cold",
+     "description": "Resistance to Cold damage.",
+     "effects": [
+      {
+       "do": {
+        "kind": "damageRelation",
+        "damageType": "Cold",
+        "relation": "resistance"
+       }
+      }
+     ]
+    },
+    {
+     "id": "fire",
+     "name": "Fire",
+     "description": "Resistance to Fire damage.",
+     "effects": [
+      {
+       "do": {
+        "kind": "damageRelation",
+        "damageType": "Fire",
+        "relation": "resistance"
+       }
+      }
+     ]
+    },
+    {
+     "id": "lightning",
+     "name": "Lightning",
+     "description": "Resistance to Lightning damage.",
+     "effects": [
+      {
+       "do": {
+        "kind": "damageRelation",
+        "damageType": "Lightning",
+        "relation": "resistance"
+       }
+      }
+     ]
+    },
+    {
+     "id": "necrotic",
+     "name": "Necrotic",
+     "description": "Resistance to Necrotic damage.",
+     "effects": [
+      {
+       "do": {
+        "kind": "damageRelation",
+        "damageType": "Necrotic",
+        "relation": "resistance"
+       }
+      }
+     ]
+    },
+    {
+     "id": "piercing",
+     "name": "Piercing",
+     "description": "Resistance to Piercing damage.",
+     "effects": [
+      {
+       "do": {
+        "kind": "damageRelation",
+        "damageType": "Piercing",
+        "relation": "resistance"
+       }
+      }
+     ]
+    },
+    {
+     "id": "poison",
+     "name": "Poison",
+     "description": "Resistance to Poison damage.",
+     "effects": [
+      {
+       "do": {
+        "kind": "damageRelation",
+        "damageType": "Poison",
+        "relation": "resistance"
+       }
+      }
+     ]
+    },
+    {
+     "id": "psychic",
+     "name": "Psychic",
+     "description": "Resistance to Psychic damage.",
+     "effects": [
+      {
+       "do": {
+        "kind": "damageRelation",
+        "damageType": "Psychic",
+        "relation": "resistance"
+       }
+      }
+     ]
+    },
+    {
+     "id": "radiant",
+     "name": "Radiant",
+     "description": "Resistance to Radiant damage.",
+     "effects": [
+      {
+       "do": {
+        "kind": "damageRelation",
+        "damageType": "Radiant",
+        "relation": "resistance"
+       }
+      }
+     ]
+    },
+    {
+     "id": "slashing",
+     "name": "Slashing",
+     "description": "Resistance to Slashing damage.",
+     "effects": [
+      {
+       "do": {
+        "kind": "damageRelation",
+        "damageType": "Slashing",
+        "relation": "resistance"
+       }
+      }
+     ]
+    },
+    {
+     "id": "thunder",
+     "name": "Thunder",
+     "description": "Resistance to Thunder damage.",
+     "effects": [
+      {
+       "do": {
+        "kind": "damageRelation",
+        "damageType": "Thunder",
+        "relation": "resistance"
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "goliath-giant-ancestries",
+   "name": "Giant Ancestry",
+   "description": "",
+   "options": [
+    {
+     "id": "clouds-jaunt",
+     "name": "Cloud's Jaunt",
+     "description": "Cloud Giant: as a Bonus Action, magically teleport up to 30 feet to an unoccupied space you can see.",
+     "effects": [
+      {
+       "do": {
+        "kind": "grantResource",
+        "resource": {
+         "id": "giant-ancestry",
+         "name": "Cloud's Jaunt",
+         "max": "@prof",
+         "recharge": "long",
+         "display": "uses"
+        }
+       }
+      },
+      {
+       "do": {
+        "kind": "grantAction",
+        "action": {
+         "id": "giant-ancestry-clouds-jaunt",
+         "name": "Cloud's Jaunt",
+         "description": "Cloud Giant: as a Bonus Action, magically teleport up to 30 feet to an unoccupied space you can see.",
+         "actionType": "bonus",
+         "cost": {
+          "resourceId": "giant-ancestry",
+          "amount": "1"
+         },
+         "range": "30"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": "fires-burn",
+     "name": "Fire's Burn",
+     "description": "Fire Giant: when you hit a target with an attack roll and deal damage, deal an extra 1d10 Fire damage.",
+     "effects": [
+      {
+       "do": {
+        "kind": "grantResource",
+        "resource": {
+         "id": "giant-ancestry",
+         "name": "Fire's Burn",
+         "max": "@prof",
+         "recharge": "long",
+         "display": "uses"
+        }
+       }
+      },
+      {
+       "do": {
+        "kind": "grantAction",
+        "action": {
+         "id": "giant-ancestry-fires-burn",
+         "name": "Fire's Burn",
+         "description": "Fire Giant: when you hit a target with an attack roll and deal damage, deal an extra 1d10 Fire damage.",
+         "actionType": "free",
+         "cost": {
+          "resourceId": "giant-ancestry",
+          "amount": "1"
+         },
+         "damage": "1d10",
+         "damageType": "Fire"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": "frosts-chill",
+     "name": "Frost's Chill",
+     "description": "Frost Giant: when you hit with an attack roll and deal damage, deal an extra 1d6 Cold damage and reduce the target's Speed by 10 feet until the start of your next turn.",
+     "effects": [
+      {
+       "do": {
+        "kind": "grantResource",
+        "resource": {
+         "id": "giant-ancestry",
+         "name": "Frost's Chill",
+         "max": "@prof",
+         "recharge": "long",
+         "display": "uses"
+        }
+       }
+      },
+      {
+       "do": {
+        "kind": "grantAction",
+        "action": {
+         "id": "giant-ancestry-frosts-chill",
+         "name": "Frost's Chill",
+         "description": "Frost Giant: when you hit with an attack roll and deal damage, deal an extra 1d6 Cold damage and reduce the target's Speed by 10 feet until the start of your next turn.",
+         "actionType": "free",
+         "cost": {
+          "resourceId": "giant-ancestry",
+          "amount": "1"
+         },
+         "damage": "1d6",
+         "damageType": "Cold"
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": "hills-tumble",
+     "name": "Hill's Tumble",
+     "description": "Hill Giant: when you hit a Large or smaller creature with an attack roll and deal damage, give the target the Prone condition.",
+     "effects": [
+      {
+       "do": {
+        "kind": "grantResource",
+        "resource": {
+         "id": "giant-ancestry",
+         "name": "Hill's Tumble",
+         "max": "@prof",
+         "recharge": "long",
+         "display": "uses"
+        }
+       }
+      },
+      {
+       "do": {
+        "kind": "grantAction",
+        "action": {
+         "id": "giant-ancestry-hills-tumble",
+         "name": "Hill's Tumble",
+         "description": "Hill Giant: when you hit a Large or smaller creature with an attack roll and deal damage, give the target the Prone condition.",
+         "actionType": "free",
+         "cost": {
+          "resourceId": "giant-ancestry",
+          "amount": "1"
+         }
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": "stones-endurance",
+     "name": "Stone's Endurance",
+     "description": "Stone Giant: when you take damage, take a Reaction to roll 1d12 + your Constitution modifier and reduce the damage by that total.",
+     "effects": [
+      {
+       "do": {
+        "kind": "grantResource",
+        "resource": {
+         "id": "giant-ancestry",
+         "name": "Stone's Endurance",
+         "max": "@prof",
+         "recharge": "long",
+         "display": "uses"
+        }
+       }
+      },
+      {
+       "do": {
+        "kind": "grantAction",
+        "action": {
+         "id": "giant-ancestry-stones-endurance",
+         "name": "Stone's Endurance",
+         "description": "Stone Giant: when you take damage, take a Reaction to roll 1d12 + your Constitution modifier and reduce the damage by that total.",
+         "actionType": "reaction",
+         "cost": {
+          "resourceId": "giant-ancestry",
+          "amount": "1"
+         }
+        }
+       }
+      }
+     ]
+    },
+    {
+     "id": "storms-thunder",
+     "name": "Storm's Thunder",
+     "description": "Storm Giant: when you take damage from a creature within 60 feet, take a Reaction to deal 1d8 Thunder damage to that creature.",
+     "effects": [
+      {
+       "do": {
+        "kind": "grantResource",
+        "resource": {
+         "id": "giant-ancestry",
+         "name": "Storm's Thunder",
+         "max": "@prof",
+         "recharge": "long",
+         "display": "uses"
+        }
+       }
+      },
+      {
+       "do": {
+        "kind": "grantAction",
+        "action": {
+         "id": "giant-ancestry-storms-thunder",
+         "name": "Storm's Thunder",
+         "description": "Storm Giant: when you take damage from a creature within 60 feet, take a Reaction to deal 1d8 Thunder damage to that creature.",
+         "actionType": "reaction",
+         "cost": {
+          "resourceId": "giant-ancestry",
+          "amount": "1"
+         },
+         "damage": "1d8",
+         "damageType": "Thunder",
+         "range": "60"
+        }
+       }
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

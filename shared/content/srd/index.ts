@@ -8,7 +8,8 @@
 import { ABILITIES, DAMAGE_TYPES, SKILLS } from '../../dnd5e'
 import { SPELLS } from '../../compendium'
 import equipmentData from '../../data/srd-equipment.json'
-import type { ContentPack, ContentPackInput } from '../schema'
+import automation from './automation.json'
+import type { ContentPack, ContentPackInput, Effect } from '../schema'
 import { PACK_FORMAT_VERSION } from '../schema'
 import { parsePack } from '../validate'
 import { srdClassOptionLists, srdClasses, srdSubclasses } from './classes'
@@ -47,15 +48,42 @@ export function buildSrdPackInput(): ContentPackInput {
       spellSchools: [...new Set(SPELLS.map((s) => s.school))].map((s) => ({ id: slug(s), name: s }))
     },
     terminology: Object.fromEntries(ABILITIES.map((a) => [`ability.${a.id}`, a.label])),
-    classes: srdClasses(),
-    subclasses: subclasses.subclasses,
-    species: srdSpecies(),
+    classes: automate(srdClasses(), automation.classes),
+    subclasses: automate(subclasses.subclasses, automation.subclasses),
+    species: automate(srdSpecies(), automation.species),
     backgrounds: srdBackgrounds(),
     feats: srdFeats(),
     spells: srdSpells(),
     items: srdItems(),
-    optionLists: [...srdClassOptionLists(), ...subclasses.optionLists, ...srdLineageLists(), ...srdItemOptionLists()]
+    optionLists: withLists([...srdClassOptionLists(), ...subclasses.optionLists, ...srdLineageLists(), ...srdItemOptionLists()])
   }
+}
+
+// automation.json: the working effects for features that were rules text only (Second Wind's heal, Brutal Strike's
+// damage, Relentless Endurance's reaction...), keyed by entry and feature id. From the community "SRD Character
+// Automation" pack, folded in so every character gets them.
+type FeatureEffects = Record<string, Record<string, unknown[]>>
+type WithFeatures = { id: string; levels?: Array<{ features: Array<{ id: string; effects?: Effect[] }> }>; traits?: Array<{ id: string; effects?: Effect[] }> }
+
+function automate<T extends WithFeatures>(entries: T[], table: FeatureEffects): T[] {
+  const withEffects = <F extends { id: string; effects?: Effect[] }>(entryId: string, f: F): F => {
+    const effects = table[entryId]?.[f.id]
+    return effects ? { ...f, effects: effects as Effect[] } : f
+  }
+  return entries.map((e) => ({
+    ...e,
+    ...(e.levels ? { levels: e.levels.map((lv) => ({ ...lv, features: lv.features.map((f) => withEffects(e.id, f)) })) } : {}),
+    ...(e.traits ? { traits: e.traits.map((f) => withEffects(e.id, f)) } : {})
+  }))
+}
+
+type OptionListInput = NonNullable<ContentPackInput['optionLists']>[number]
+
+/** The pick lists those effects choose from: new ones added, and an existing one (Circle of the Land) replaced. */
+function withLists(lists: OptionListInput[]): OptionListInput[] {
+  const extra = automation.optionLists as unknown as OptionListInput[]
+  const replaced = new Set(extra.map((l) => l.id))
+  return [...lists.filter((l) => !replaced.has(l.id)), ...extra]
 }
 
 let cached: ContentPack | undefined
