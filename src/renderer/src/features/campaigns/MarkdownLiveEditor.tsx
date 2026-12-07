@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { getStoredFontScale } from '../../theme'
+import { layerPoint, popupLayer } from '../../ui/popupLayer'
 import { noteEditorMenu, pasteSpreadsheet, toggleWrap } from './noteEditorMenu'
 import { TableWidget } from './tableWidget'
 import { parseTable } from '../../markdownTable'
@@ -1034,7 +1034,7 @@ export const MarkdownLiveEditor = forwardRef<MarkdownLiveEditorHandle, MarkdownL
             <button
               type="button"
               className="gb-btn gb-btn--secondary gb-format-btn"
-              style={{ position: 'fixed', left: formatAt.x / getStoredFontScale() - 12, top: formatAt.y / getStoredFontScale() + 10, zIndex: 60 }}
+              style={{ position: 'fixed', left: layerPoint(formatAt.x, formatAt.y).x - 12, top: layerPoint(formatAt.x, formatAt.y).y + 10, zIndex: 60 }}
               // Keeps the editor focused, so the selection the menu acts on stays.
               onPointerDown={(e) => e.preventDefault()}
               onMouseDown={(e) => e.preventDefault()}
@@ -1047,7 +1047,7 @@ export const MarkdownLiveEditor = forwardRef<MarkdownLiveEditorHandle, MarkdownL
             >
               Format
             </button>,
-            document.getElementById('gb-popup-layer') ?? document.body
+            popupLayer()
           )}
       </>
     )

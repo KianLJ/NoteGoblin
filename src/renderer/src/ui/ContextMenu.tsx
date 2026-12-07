@@ -1,9 +1,8 @@
 import { playUi } from '../features/audio/uiSounds'
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
-import { getStoredFontScale } from '../theme'
 import { useMountAnimation } from './useMountAnimation'
 import { createPortal } from 'react-dom'
-import { popupLayer } from './popupLayer'
+import { layerPoint, layerView, popupLayer } from './popupLayer'
 
 export interface ContextMenuItem {
   label: string
@@ -56,14 +55,13 @@ export function ContextMenu({
     // The menu's own left/top are in the app's pre-font-scale units (its `position: fixed` is anchored to App.tsx's
     // scale() wrapper), while the click and the window are in screen pixels — so everything is worked out in the
     // menu's units. offsetWidth/Height are its laid-out size there.
-    const scale = getStoredFontScale()
-    const viewW = window.innerWidth / scale
-    const viewH = window.innerHeight / scale
+    const view = layerView()
+    const at = layerPoint(state.x, state.y)
     // A menu taller than the window is capped (and scrolls, see maxHeight below), so it always fits.
-    const height = Math.min(el.offsetHeight, viewH - EDGE * 2)
-    const x = Math.min(state.x / scale, viewW - el.offsetWidth - EDGE)
-    const y = Math.min(state.y / scale, viewH - height - EDGE)
-    setPos({ x: Math.max(EDGE, x), y: Math.max(EDGE, y) })
+    const height = Math.min(el.offsetHeight, view.bottom - view.top - EDGE * 2)
+    const x = Math.min(at.x, view.right - el.offsetWidth - EDGE)
+    const y = Math.min(at.y, view.bottom - height - EDGE)
+    setPos({ x: Math.max(view.left + EDGE, x), y: Math.max(view.top + EDGE, y) })
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, rendered])
 
@@ -111,7 +109,7 @@ export function ContextMenu({
         top: pos?.y ?? shown.y,
         left: pos?.x ?? shown.x,
         visibility: pos ? 'visible' : 'hidden',
-        maxHeight: window.innerHeight / getStoredFontScale() - EDGE * 2,
+        maxHeight: layerView().bottom - layerView().top - EDGE * 2,
         overflowY: 'auto',
         padding: 'var(--space-1)',
         minWidth: 160,
@@ -267,16 +265,16 @@ function SubMenu({
     const el = ref.current
     if (!el) return
     // Same units as the main menu (see ContextMenu above): screen pixels divided by the font scale.
-    const scale = getStoredFontScale()
-    const viewW = window.innerWidth / scale
-    const viewH = window.innerHeight / scale
-    const item = anchor.getBoundingClientRect()
-    const panel = (anchor.closest('[data-menu-panel]') ?? anchor).getBoundingClientRect()
+    const view = layerView()
+    const itemRect = anchor.getBoundingClientRect()
+    const panelRect = (anchor.closest('[data-menu-panel]') ?? anchor).getBoundingClientRect()
+    const itemTop = layerPoint(0, itemRect.top).y
+    const panelLeft = layerPoint(panelRect.left, 0).x
     const w = el.offsetWidth
-    const h = Math.min(el.offsetHeight, viewH - EDGE * 2)
-    const right = panel.right / scale - 2
-    const x = right + w <= viewW - EDGE ? right : Math.max(EDGE, panel.left / scale - w + 2)
-    const y = Math.max(EDGE, Math.min(item.top / scale - 4, viewH - h - EDGE))
+    const h = Math.min(el.offsetHeight, view.bottom - view.top - EDGE * 2)
+    const right = layerPoint(panelRect.right, 0).x - 2
+    const x = right + w <= view.right - EDGE ? right : Math.max(view.left + EDGE, panelLeft - w + 2)
+    const y = Math.max(view.top + EDGE, Math.min(itemTop - 4, view.bottom - h - EDGE))
     setPos({ x, y })
   }, [anchor, items])
   return (
@@ -290,7 +288,7 @@ function SubMenu({
         top: pos?.y ?? 0,
         left: pos?.x ?? 0,
         visibility: pos ? 'visible' : 'hidden',
-        maxHeight: window.innerHeight / getStoredFontScale() - EDGE * 2,
+        maxHeight: layerView().bottom - layerView().top - EDGE * 2,
         overflowY: 'auto',
         padding: 'var(--space-1)',
         minWidth: 180,
