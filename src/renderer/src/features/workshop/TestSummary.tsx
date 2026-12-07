@@ -3,6 +3,7 @@ import { deriveCharacter } from '@shared/content/engine'
 import type { Registry } from '@shared/content/registry'
 import { formatModifier } from '@shared/dnd5e'
 import { buildFromSetup, defaultTestSetup, type TestSetup } from './TestCharacterPanel'
+import { NumField } from '../../ui/NumField'
 
 /** How long a changed number stays highlighted. */
 const FLASH_MS = 2500
@@ -82,13 +83,12 @@ export function TestSummary({
             </option>
           ))}
         </select>
-        <input
+        <NumField
           className="gb-input"
-          type="number"
           min={1}
           max={20}
           value={s.level}
-          onChange={(e) => onSetup({ ...s, level: Math.max(1, Math.min(20, Number(e.target.value) || 1)) })}
+          onChange={(n) => onSetup({ ...s, level: Math.max(1, Math.min(20, n || 1)) })}
           style={{ width: 46, fontSize: 11, padding: '2px 4px' }}
           title="Level"
         />

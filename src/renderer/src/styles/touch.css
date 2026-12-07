@@ -77,4 +77,16 @@
   .gb-radial-item {
     touch-action: none;
   }
+
+  /* A finger's drags are the app's own (ui/touchDrag.ts), not the browser's. */
+  [draggable='true'] {
+    -webkit-user-drag: none;
+  }
+  /* Held long enough to pick up: move to drag, or lift for the menu. */
+  .gb-drag-armed {
+    outline: 2px solid var(--accent);
+    outline-offset: -2px;
+    transform: scale(1.02);
+    transition: transform 120ms ease;
+  }
 }

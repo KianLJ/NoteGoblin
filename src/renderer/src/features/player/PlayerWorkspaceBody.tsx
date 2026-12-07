@@ -568,6 +568,7 @@ export function PlayerWorkspaceBody({
         floating={
           goblinOn ? (
             <GoblinButton
+              chatKey={`player:${lastActiveCharacter?.id ?? 'none'}`}
               partyLevels={[]}
               openNote={activeNote}
               sheets={lastActiveCharacter ? [lastActiveCharacter] : []}

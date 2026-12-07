@@ -7,6 +7,7 @@ import type { CharacterSheet } from '@shared/ipc'
 import type { TestPlayer } from '@shared/battleMap'
 import { XIcon } from '../../ui/icons'
 import { setLibrary, useBattleLibrary } from './encounterStore'
+import { NumField } from '../../ui/NumField'
 
 const DARKVISION = [0, 30, 60, 90, 120]
 const CLASSES = ['Barbarian', 'Bard', 'Cleric', 'Druid', 'Fighter', 'Monk', 'Paladin', 'Ranger', 'Rogue', 'Sorcerer', 'Warlock', 'Wizard']
@@ -112,14 +113,14 @@ export function TestPlayersMenu(): JSX.Element {
                   </select>
                   <label style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
                     Level
-                    <input className="gb-input" type="number" min={1} max={20} value={quick.level} onChange={(e) => setQuick({ ...quick, level: Math.max(1, Math.min(20, Number(e.target.value) || 1)) })} style={{ width: 48, fontSize: 12, padding: '2px 4px' }} />
+                    <NumField className="gb-input" min={1} max={20} value={quick.level} onChange={(n) => setQuick({ ...quick, level: Math.max(1, Math.min(20, n || 1)) })} style={{ width: 48, fontSize: 12, padding: '2px 4px' }} />
                   </label>
                 </div>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(6, 1fr)', gap: 4 }}>
                   {SCORES.map((s) => (
                     <label key={s} style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2, fontSize: 10, color: 'var(--text-muted)' }}>
                       {s.toUpperCase()}
-                      <input className="gb-input" type="number" min={1} max={30} value={quick.scores[s]} onChange={(e) => setQuick({ ...quick, scores: { ...quick.scores, [s]: Math.max(1, Math.min(30, Number(e.target.value) || 10)) } })} style={{ width: '100%', fontSize: 12, padding: '2px 2px', textAlign: 'center' }} />
+                      <NumField className="gb-input" min={1} max={30} value={quick.scores[s]} onChange={(n) => setQuick({ ...quick, scores: { ...quick.scores, [s]: Math.max(1, Math.min(30, n || 10)) } })} style={{ width: '100%', fontSize: 12, padding: '2px 2px', textAlign: 'center' }} />
                     </label>
                   ))}
                 </div>

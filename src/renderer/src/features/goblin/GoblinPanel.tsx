@@ -235,6 +235,29 @@ function Reply({ text, typing, streaming, onGrow, onDone }: { text: string; typi
 
 type GoblinPanelProps = Parameters<typeof GoblinPanel>[0]
 
+const CHAT_PREFIX = 'gb-goblin-chat:'
+// shortcut: last 40 lines per chat in localStorage, not synced between devices; move to the relay if wanted everywhere.
+const CHAT_KEEP = 40
+
+function loadChat(key: string): Line[] {
+  try {
+    const saved = JSON.parse(localStorage.getItem(CHAT_PREFIX + key) ?? '[]') as Line[]
+    return Array.isArray(saved) ? saved : []
+  } catch {
+    return []
+  }
+}
+
+function saveChat(key: string, lines: Line[]): void {
+  try {
+    const kept = lines.filter((l) => !l.streaming).slice(-CHAT_KEEP)
+    if (kept.length) localStorage.setItem(CHAT_PREFIX + key, JSON.stringify(kept))
+    else localStorage.removeItem(CHAT_PREFIX + key)
+  } catch {
+    // Storage full: the chat just isn't kept.
+  }
+}
+
 /**
  * The round goblin button in the canvas's bottom-right corner. Its chat pops out above it and stays open while you
  * use it; the button, a right-click on it, or Escape puts it away, and Ctrl+G (⌘G on a Mac) opens or shuts it from
@@ -277,7 +300,7 @@ export function GoblinButton(props: GoblinPanelProps): JSX.Element {
   return (
     <div ref={rootRef} style={{ position: 'relative' }}>
       <div className="gb-card gb-goblin-popover" hidden={!open}>
-        <GoblinPanel {...props} />
+        <GoblinPanel key={props.chatKey} {...props} />
       </div>
       <button
         type="button"
@@ -312,9 +335,12 @@ export function GoblinPanel({
   player,
   sheets = [],
   hooks = { sessionId: null },
-  recap
+  recap,
+  chatKey
 }: {
   partyLevels: number[]
+  /** Where the chat is kept between visits: one per campaign as the DM, one per character as a player. */
+  chatKey?: string
   /** Where replies can roll, add to the open note, and (the DM's) put what the goblin proposes. */
   hooks?: GoblinHooks
   /** The DM's last session, as its notes' text, for a "Previously…" recap. */
@@ -331,7 +357,7 @@ export function GoblinPanel({
 }): JSX.Element {
   const { monsters } = useAllMonsters()
   const [combat] = useEncounter()
-  const [lines, setLines] = useState<Line[]>([])
+  const [lines, setLines] = useState<Line[]>(() => (chatKey ? loadChat(chatKey) : []))
   const [draft, setDraft] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -349,6 +375,11 @@ export function GoblinPanel({
   useEffect(() => {
     scrollDown()
   }, [lines, busy, scrollDown])
+
+  // Kept once each reply is done (not while it's still arriving).
+  useEffect(() => {
+    if (chatKey && !busy) saveChat(chatKey, lines)
+  }, [chatKey, lines, busy])
 
   async function send(question: string, mode: 'ask' | 'stuck' | 'recap'): Promise<void> {
     if (busy || !question.trim()) return

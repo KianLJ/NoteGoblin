@@ -36,6 +36,7 @@ import { playSfx } from '../audio/soundEffects'
 import { ArrowLeftIcon, ArrowRightIcon, IconLabel, MinusIcon, PlusIcon, UndoIcon, XIcon } from '../../ui/icons'
 import { useEncounter } from '../combat/encounterStore'
 import { vehicleName, type TrackedVehicle } from '@shared/vehicles'
+import { NumField } from '../../ui/NumField'
 
 interface InitiativeTrackerProps {
   sessionId: string | null
@@ -1288,9 +1289,9 @@ function HpIconColumn({
           />
         ) : (
           <span className="it-hp-vals">
-            <input type="number" className="gb-icon-value-input it-hp-cur" value={currentHp} onChange={(e) => onSetHp(Number(e.target.value))} title="Current HP" aria-label="Current HP" />
+            <NumField className="gb-icon-value-input it-hp-cur" value={currentHp} onChange={(n) => onSetHp(n)} title="Current HP" aria-label="Current HP" />
             <span>/</span>
-            <input type="number" className="gb-icon-value-input it-hp-max" value={maxHp} onChange={(e) => onSetMaxHp(Number(e.target.value))} title="Max HP" aria-label="Max HP" />
+            <NumField className="gb-icon-value-input it-hp-max" value={maxHp} onChange={(n) => onSetMaxHp(n)} title="Max HP" aria-label="Max HP" />
           </span>
         )}
         <button type="button" className="it-hp-btn it-hp-btn--heal" onClick={() => setPending('heal')} title="Apply healing" aria-label="Apply healing">

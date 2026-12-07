@@ -4,6 +4,7 @@ import { ABILITY_IDS, deriveCharacter, type CharacterBuild, type DerivedCharacte
 import type { Registry } from '@shared/content/registry'
 import { formatModifier } from '@shared/dnd5e'
 import { ChoiceList } from '../player/ChoiceCards'
+import { NumField } from '../../ui/NumField'
 
 type Scores = CharacterBuild['abilityScores']
 const DEFAULT_SCORES: Scores = { str: 15, dex: 14, con: 13, int: 12, wis: 10, cha: 8 }
@@ -120,13 +121,12 @@ export function TestCharacterPanel({
           {ABILITY_IDS.map((a) => (
             <label key={a} style={{ ...fieldStyle, width: 46 }}>
               <span style={labelStyle}>{(registry.terminology[`ability.${a}`] ?? a).slice(0, 3).toUpperCase()}</span>
-              <input
+              <NumField
                 className="gb-input"
-                type="number"
                 min={1}
                 max={30}
                 value={s.scores[a]}
-                onChange={(e) => update({ scores: { ...s.scores, [a]: Math.max(1, Math.min(30, Number(e.target.value) || 10)) } })}
+                onChange={(n) => update({ scores: { ...s.scores, [a]: Math.max(1, Math.min(30, n || 10)) } })}
                 style={{ fontSize: 12, padding: '2px 4px' }}
               />
             </label>

@@ -6,6 +6,7 @@ import { GoblinLoader } from '../../ui/GoblinLoader'
 import { offerUndo } from '../../ui/undo'
 import { usePlanner } from './usePlanner'
 import './planner.css'
+import { NumField } from '../../ui/NumField'
 
 /**
  * The Session planner, all on one page: a month of what's on (booked sessions, times proposed to you, your own busy
@@ -648,7 +649,7 @@ function PlanForm({
         <input className="gb-input" type="time" value={at} aria-label="Starts at" onChange={(e) => setAt(e.target.value)} />
         <label className="gb-plan-length">
           for
-          <input className="gb-input" type="number" min={0.5} max={24} step={0.5} value={hours} aria-label="How many hours" onChange={(e) => onHours(Math.max(0.5, Math.min(24, Number(e.target.value) || 3)))} />
+          <NumField className="gb-input" min={0.5} max={24} step={0.5} value={hours} aria-label="How many hours" onChange={(n) => onHours(Math.max(0.5, Math.min(24, n || 3)))} />
           h
         </label>
         <button type="button" className="gb-quest-form-save" disabled={!date || !at} onClick={addTime}>

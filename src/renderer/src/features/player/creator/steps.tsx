@@ -16,6 +16,7 @@ import { DiceIcon, IconLabel, MinusIcon, PlusIcon } from '../../../ui/icons'
 import { BackgroundEmblem, ClassEmblem, SpeciesEmblem, backgroundPitch, classPitch, speciesPitch } from './art'
 import { POINT_BUY_BUDGET, POINT_BUY_COST, type AbilityMethod, type Creator, type SpellOption } from './useCreator'
 import { SkillTiles, SpellTiles } from './tiles'
+import { NumField } from '../../../ui/NumField'
 
 const abilityShort = (a: Ability): string => a.toUpperCase()
 const abilityName = (a: Ability): string => ABILITIES.find((x) => x.id === a)?.label ?? a
@@ -670,13 +671,12 @@ export function AbilitiesStep({ c }: { c: Creator }): JSX.Element {
                 </div>
               )}
               {c.abilityMethod === 'manual' && (
-                <input
-                  type="number"
+                <NumField
                   min={3}
                   max={20}
                   className="gb-input"
                   value={c.manualScores[id]}
-                  onChange={(e) => c.setManualScores({ ...c.manualScores, [id]: Number(e.target.value) })}
+                  onChange={(n) => c.setManualScores({ ...c.manualScores, [id]: n })}
                   style={{ width: 90 }}
                   aria-label={label}
                 />

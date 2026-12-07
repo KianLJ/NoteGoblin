@@ -29,6 +29,7 @@ import { offerUndo } from '../../ui/undo'
 import { GoblinLoader } from '../../ui/GoblinLoader'
 import { ContextMenu, type ContextMenuState } from '../../ui/ContextMenu'
 import { PencilIcon, XIcon } from '../../ui/icons'
+import { usePinch } from '../../ui/usePinch'
 import './worldMap.css'
 
 /** Pictures already fetched this run, by map and fingerprint — reopening the box doesn't fetch them again. */
@@ -575,6 +576,26 @@ function MapView({
     el.addEventListener('wheel', onWheel, { passive: false })
     return () => el.removeEventListener('wheel', onWheel)
   }, [])
+
+  // Two fingers on a touch screen: pinch to zoom, move them together to pan.
+  const pinchFrom = useRef(view)
+  usePinch(frame, {
+    onStart: () => {
+      pinchFrom.current = view
+      drag.current = null
+      setDragged(null)
+    },
+    onPinch: (factor, from, to) => {
+      const el = frame.current
+      if (!el) return
+      const v = pinchFrom.current
+      const scale = Math.max(0.5, Math.min(maxZoomRef.current, v.scale * factor))
+      const k = scale / v.scale
+      const cx = el.clientWidth / 2
+      const cy = el.clientHeight / 2
+      setView({ scale, x: to.x - cx - (from.x - cx - v.x) * k, y: to.y - cy - (from.y - cy - v.y) * k })
+    }
+  })
 
   // Today on the campaign's calendar: orbiting pins are wherever they've got to by now.
   const calendar = useCalendar(sessionId ?? undefined, campaignId).calendar?.config ?? null

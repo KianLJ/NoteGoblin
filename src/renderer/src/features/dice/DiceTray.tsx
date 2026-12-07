@@ -3,6 +3,7 @@ import { DIE_SIDES, formatBreakdown, formatFormula, type DiceGroup, type DiceRol
 import { Button } from '../../ui/Button'
 import { clearDiceLog, ensureDiceLogListening, getDiceLog, performRoll, subscribeDiceLog } from './diceLogStore'
 import { XIcon } from '../../ui/icons'
+import { NumField } from '../../ui/NumField'
 
 interface DiceTrayProps {
   /** The hosted (DM) or joined (player) session id — null when neither, in which case the tray still rolls and logs locally, it just has no one to share with. */
@@ -117,11 +118,10 @@ export function DiceTray({ sessionId }: DiceTrayProps): JSX.Element {
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
           <label style={{ display: 'flex', alignItems: 'center', gap: 4, fontSize: 12, color: 'var(--text-muted)' }}>
             Modifier
-            <input
-              type="number"
+            <NumField
               className="gb-input"
               value={modifier}
-              onChange={(e) => setModifier(Number(e.target.value) || 0)}
+              onChange={(n) => setModifier(n || 0)}
               style={{ width: 56, fontSize: 12, padding: '3px 6px' }}
             />
           </label>

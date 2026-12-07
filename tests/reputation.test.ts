@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { changeStanding, normalizeReputation, normalizeTiers, reputationForPlayer, standingLabel, tiersFor } from '../shared/reputation'
+import { changeStanding, normalizeReputation, normalizeTiers, rangeFor, reputationForPlayer, standingLabel, tiersFor } from '../shared/reputation'
 
 describe('the reputation tracker', () => {
   it('names a standing by its tier', () => {
@@ -61,11 +61,11 @@ describe('the reputation tracker', () => {
 })
 
 describe('custom levels of standing', () => {
-  it('reads levels back sorted, one per number, the lowest stretched to −10', () => {
+  it('reads levels back sorted, one per number, the lowest starting the range', () => {
     expect(normalizeTiers([{ from: 5, label: 'Famous' }, { from: -2, label: 'Unknown' }, { from: 5, label: 'Dup' }, { from: 30, label: 'Legend' }, { from: 1, label: ' ' }])).toEqual([
-      { from: -10, label: 'Unknown' },
+      { from: -2, label: 'Unknown' },
       { from: 5, label: 'Famous' },
-      { from: 10, label: 'Legend' }
+      { from: 30, label: 'Legend' }
     ])
     expect(normalizeTiers([])).toBeUndefined()
     expect(normalizeTiers('nope')).toBeUndefined()
@@ -87,5 +87,25 @@ describe('custom levels of standing', () => {
     expect(doc.entries[0].kind).toBe('general')
     expect(doc.entries[0].tiers?.[1]).toEqual({ from: 2, label: 'Known' })
     expect(reputationForPlayer(doc).tiers).toEqual(doc.tiers)
+  })
+})
+
+describe('a range of the DM’s own', () => {
+  const tiers = [{ from: 0, label: 'Unknown' }, { from: 20, label: 'Known' }, { from: 80, label: 'Legend' }]
+  it('runs from the lowest level up to its top, −10…+10 without levels of its own', () => {
+    expect(rangeFor({ tiers, top: 100 }, null)).toEqual({ min: 0, max: 100 })
+    expect(rangeFor({}, { tiers, top: 100 })).toEqual({ min: 0, max: 100 })
+    // Never below the highest level's start.
+    expect(rangeFor({ tiers, top: 50 }, null)).toEqual({ min: 0, max: 80 })
+    expect(rangeFor({}, null)).toEqual({ min: -10, max: 10 })
+  })
+  it('keeps standings and changes inside it', () => {
+    const doc = normalizeReputation({ tiers, top: 100, entries: [{ id: 'a', name: 'Town', kind: 'general', standing: 150, shared: true, history: [] }, { id: 'b', name: 'Old', kind: 'npc', standing: -30, shared: true, history: [], tiers: [{ from: -10, label: 'Bad' }] }] })
+    expect(doc.top).toBe(100)
+    expect(doc.entries[0].standing).toBe(100)
+    expect(doc.entries[1].standing).toBe(-10)
+    const moved = changeStanding({ ...doc.entries[0], standing: 95 }, 40, '', true, 'x', '', rangeFor(doc.entries[0], doc))
+    expect(moved.standing).toBe(100)
+    expect(moved.history[0].delta).toBe(5)
   })
 })

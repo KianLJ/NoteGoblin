@@ -11,6 +11,8 @@ import { isTrackpadWheel } from '@shared/canvasLayout'
 import { blockingWalls, canReach, decodeExplored, slideMove, lightsOf, tokenSeen, visibleCells, LIGHT_PRESETS, sightBounds, visibilityPolygon, segTouchesBox, wallAt, type LightSource, type VisionSource } from '@shared/vision'
 import { doorSpan, insertDoor, isOpening, roomWalls, snapRoomCorner, snapWallPoint, wallUnder, withoutOverlaps, type SnapKind } from '@shared/walls'
 import { XIcon } from '../../ui/icons'
+import { usePinch } from '../../ui/usePinch'
+import { NumField } from '../../ui/NumField'
 
 export type MapTool = 'move' | 'ruler' | 'pointer' | 'draw' | TemplateKind | 'walls' | 'light' | 'images' | 'props'
 /** Walls tool: draw walls corner by corner, drag out a door, or pick one to change. */
@@ -118,6 +120,21 @@ function handlePoint(t: MapTemplate, feetPerCell: number): Pt {
 export function BattleMapView({ map, onChange, combatants, turnId, selectedId, onSelect, tool, snap, onHint, viewer, wallDraw = 'wall', sight, centreRef, selectedImage = null, onSelectImage, remoteDrags = NO_DRAGS, onLiveDrag, aim = null, tokenPopup, newLight = LIGHT_PRESETS[1], marks = NO_MARKS, onMark, markAs = { by: 'DM', colour: '#e8a33d' } }: Props): JSX.Element {
   const svgRef = useRef<SVGSVGElement>(null)
   const [view, setView] = useState({ x: 40, y: 70, zoom: 1 })
+  // Two fingers on a touch screen: pinch to zoom, move them together to pan.
+  const pinchFrom = useRef(view)
+  usePinch(svgRef, {
+    onStart: () => {
+      fitted.current = true
+      pinchFrom.current = view
+      if (drag?.kind === 'token') sendDrag(drag.id, null)
+      setDrag(null)
+    },
+    onPinch: (factor, from, to) => {
+      const v = pinchFrom.current
+      const zoom = Math.max(0.2, Math.min(3, v.zoom * factor))
+      setView({ zoom, x: to.x - ((from.x - v.x) * zoom) / v.zoom, y: to.y - ((from.y - v.y) * zoom) / v.zoom })
+    }
+  })
   const [size, setSize] = useState({ w: 800, h: 600 })
   const imagePicked = map.images.find((i) => i.id === selectedImage) ?? null
   // Props are map images too: the Props tool picks, drags and sizes them like the Map images tool.
@@ -1037,7 +1054,7 @@ function ShapeOptions({ t, feetPerCell, onChange, onRemove, onClose }: { t: MapT
         <button type="button" className="gs-chip" style={stepBtn} onClick={() => setSize(t.sizeFt - feetPerCell)} disabled={t.locked || t.sizeFt <= feetPerCell} aria-label="Smaller">
           −
         </button>
-        <input type="number" min={feetPerCell} step={feetPerCell} className="gb-input" value={t.sizeFt} disabled={t.locked} onChange={(e) => setSize(Number(e.target.value) || feetPerCell)} style={{ width: 56, padding: '2px 4px', fontSize: 12, textAlign: 'center' }} aria-label={`${what} in feet`} />
+        <NumField min={feetPerCell} step={feetPerCell} className="gb-input" value={t.sizeFt} disabled={t.locked} onChange={(n) => setSize(n || feetPerCell)} style={{ width: 56, padding: '2px 4px', fontSize: 12, textAlign: 'center' }} aria-label={`${what} in feet`} />
         <span>ft</span>
         <button type="button" className="gs-chip" style={stepBtn} onClick={() => setSize(t.sizeFt + feetPerCell)} disabled={t.locked} aria-label="Bigger">
           +
@@ -1162,18 +1179,18 @@ function ImageOptions({ i, snap, onChange, onRemove, onClose, onOrder }: { i: Ma
       </div>
       <label style={optRow}>
         <span style={{ width: 70 }}>Width</span>
-        <input type="number" min={0.5} step={snap ? 1 : 0.1} className="gb-input" disabled={i.locked} value={round(i.w)} onChange={(e) => setW(Number(e.target.value))} style={numBox} />
+        <NumField min={0.5} step={snap ? 1 : 0.1} className="gb-input" disabled={i.locked} value={round(i.w)} onChange={(n) => setW(n)} style={numBox} />
         <span>squares</span>
       </label>
       <label style={optRow}>
         <span style={{ width: 70 }}>Height</span>
-        <input type="number" min={0.5} step={snap ? 1 : 0.1} className="gb-input" disabled={i.locked} value={round(i.h)} onChange={(e) => setW((Number(e.target.value) * i.w) / i.h)} style={numBox} />
+        <NumField min={0.5} step={snap ? 1 : 0.1} className="gb-input" disabled={i.locked} value={round(i.h)} onChange={(n) => setW((n * i.w) / i.h)} style={numBox} />
         <span>squares</span>
       </label>
       {pps !== null && (
         <label style={optRow} title="If the map was drawn on a grid, how many of its pixels make one square — it's sized to match">
           <span style={{ width: 70 }}>Pixels / sq</span>
-          <input type="number" min={1} className="gb-input" disabled={i.locked} value={pps} onChange={(e) => Number(e.target.value) > 0 && setW(i.naturalW! / Number(e.target.value))} style={numBox} />
+          <NumField min={1} className="gb-input" disabled={i.locked} value={pps} onChange={(n) => n > 0 && setW(i.naturalW! / n)} style={numBox} />
         </label>
       )}
       <div style={{ display: 'flex', gap: 4 }}>
@@ -1266,7 +1283,7 @@ function LightOptions({ l, onChange, onRemove, onClose }: { l: MapLight; onChang
   const feet = (key: 'bright' | 'dim', label: string): JSX.Element => (
     <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 12, color: 'var(--text-secondary)' }}>
       <span style={{ width: 48 }}>{label}</span>
-      <input type="number" min={0} step={5} className="gb-input" value={l[key]} onChange={(e) => onChange({ ...l, [key]: Math.max(0, Number(e.target.value) || 0) })} style={{ width: 60, padding: '2px 4px', fontSize: 12, textAlign: 'center' }} />
+      <NumField min={0} step={5} className="gb-input" value={l[key]} onChange={(n) => onChange({ ...l, [key]: Math.max(0, n || 0) })} style={{ width: 60, padding: '2px 4px', fontSize: 12, textAlign: 'center' }} />
       <span>ft</span>
     </label>
   )

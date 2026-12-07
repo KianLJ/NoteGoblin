@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { Modal } from '../../ui/Modal'
 import { Button } from '../../ui/Button'
 import type { EquipmentItem } from '@shared/dnd5e'
+import { NumField } from '../../ui/NumField'
 
 interface CustomItemFormProps {
   initial?: EquipmentItem
@@ -39,10 +40,10 @@ export function CustomItemForm({ initial, onSave, onClose }: CustomItemFormProps
             <input className="gb-input" value={cost} onChange={(e) => setCost(e.target.value)} placeholder="5 gp" />
           </Field>
           <Field label="Weight (lb.)">
-            <input type="number" min={0} className="gb-input" value={weight} onChange={(e) => setWeight(Number(e.target.value))} />
+            <NumField min={0} className="gb-input" value={weight} onChange={(n) => setWeight(n)} />
           </Field>
           <Field label="Quantity">
-            <input type="number" min={0} className="gb-input" value={quantity} onChange={(e) => setQuantity(Number(e.target.value))} />
+            <NumField min={0} className="gb-input" value={quantity} onChange={(n) => setQuantity(n)} />
           </Field>
         </div>
 

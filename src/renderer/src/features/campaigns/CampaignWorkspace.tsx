@@ -701,6 +701,7 @@ export function CampaignWorkspace({
         floating={
           goblinOn ? (
             <GoblinButton
+              chatKey={`dm:${campaign?.id ?? 'none'}`}
               partyLevels={knownSheets.map((k) => k.sheet.classes.reduce((sum, cl) => sum + cl.level, 0) || 1)}
               openNote={activeNote}
               sheets={knownSheets.map((k) => k.sheet)}

@@ -20,6 +20,7 @@ import { crewLabel } from './crewBonus'
 import { ComponentHealth } from './ComponentHealth'
 import { useVehicles } from './useVehicles'
 import '../player/sheet/sheet.css'
+import { NumField } from '../../ui/NumField'
 
 interface VehiclesPanelProps {
   /** Where the list is read from: null for the DM (local), the joined session id for a player. */
@@ -261,13 +262,12 @@ function TrackedVehicleCard({
               {readOnly ? (
                 <span style={{ fontFamily: 'var(--font-display)', fontSize: 24 }}>{v.hp}</span>
               ) : (
-                <input
-                  type="number"
+                <NumField
                   min={0}
                   max={d.hp}
                   className="gb-input"
                   value={v.hp}
-                  onChange={(e) => onChange({ ...v, hp: Math.max(0, Math.min(d.hp, Math.round(Number(e.target.value) || 0))) })}
+                  onChange={(n) => onChange({ ...v, hp: Math.max(0, Math.min(d.hp, Math.round(n || 0))) })}
                   style={{ width: 70, fontFamily: 'var(--font-display)', fontSize: 18, padding: '1px 6px' }}
                   aria-label="Hit points"
                   title="Its hit points now (in a fight, damage it from the Combat tab)"
@@ -330,7 +330,7 @@ function TrackedVehicleCard({
               <span>×{c.quantity}</span>
             ) : (
               <>
-                <input type="number" min={0} className="gb-input" value={c.quantity} onChange={(e) => onChange({ ...v, cargo: v.cargo.map((x, j) => (j === i ? { ...x, quantity: Math.max(0, Number(e.target.value) || 0) } : x)) })} style={{ width: 54, padding: '2px 6px' }} aria-label={`${c.name} quantity`} />
+                <NumField min={0} className="gb-input" value={c.quantity} onChange={(n) => onChange({ ...v, cargo: v.cargo.map((x, j) => (j === i ? { ...x, quantity: Math.max(0, n || 0) } : x)) })} style={{ width: 54, padding: '2px 6px' }} aria-label={`${c.name} quantity`} />
                 <button type="button" style={iconButton} onClick={() => onChange({ ...v, cargo: v.cargo.filter((_, j) => j !== i) })} title="Remove">
                   <XIcon size={10} />
                 </button>

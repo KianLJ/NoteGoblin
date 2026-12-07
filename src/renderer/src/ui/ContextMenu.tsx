@@ -72,7 +72,9 @@ export function ContextMenu({
   useEffect(() => {
     if (!state) return
     function handlePointerDown(e: MouseEvent): void {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) onClose()
+      // Its submenus render beside it in the popup layer, not inside it: a press on one isn't a press away.
+      const target = e.target as Element
+      if (menuRef.current && !menuRef.current.contains(target) && !target.closest?.('[data-menu-panel]')) onClose()
     }
     function handleKeyDown(e: KeyboardEvent): void {
       if (e.key === 'Escape') onClose()
@@ -91,7 +93,7 @@ export function ContextMenu({
     const before = document.activeElement as HTMLElement | null
     menuItems(menuRef.current)[0]?.focus()
     return () => {
-      if (before && document.contains(before) && menuRef.current?.contains(document.activeElement)) before.focus()
+      if (before && document.contains(before) && (menuRef.current?.contains(document.activeElement) || document.activeElement?.closest('[data-menu-panel]'))) before.focus()
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, !!pos])
@@ -277,7 +279,9 @@ function SubMenu({
     const y = Math.max(view.top + EDGE, Math.min(itemTop - 4, view.bottom - h - EDGE))
     setPos({ x, y })
   }, [anchor, items])
-  return (
+  // Rendered in the popup layer, not inside its menu: iOS Safari clips a fixed box inside a scrolling one (the menu
+  // scrolls when it's taller than the window), which cut submenus off on an iPhone or iPad.
+  return createPortal(
     <div
       ref={ref}
       data-menu-panel
@@ -308,6 +312,7 @@ function SubMenu({
       }}
     >
       <ItemList items={items} onDone={onDone} />
-    </div>
+    </div>,
+    popupLayer()
   )
 }

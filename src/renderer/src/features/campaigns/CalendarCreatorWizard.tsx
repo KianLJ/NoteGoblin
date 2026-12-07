@@ -25,6 +25,7 @@ import type { Note } from '@shared/ipc'
 import { CALENDAR_TEMPLATES } from '@shared/calendarTemplates'
 import { PlusIcon, XIcon } from '../../ui/icons'
 import './calendar.css'
+import { NumField } from '../../ui/NumField'
 
 interface CalendarCreatorWizardProps {
   /** Editing an existing calendar starts the wizard pre-filled with it instead of the Gregorian-shaped default. */
@@ -388,14 +389,13 @@ function DatesStep({ config, onPatch }: StepProps): JSX.Element {
           <div key={i} className="cw-row">
             <span className="cw-row-n">{i + 1}</span>
             <input className="gb-input" style={{ flex: 2 }} value={m.name} onChange={(e) => updateMonth(i, { name: e.target.value })} placeholder="Name" />
-            <input
+            <NumField
               className="gb-input"
-              type="number"
               min={1}
               max={366}
               style={{ flex: 1 }}
               value={m.length}
-              onChange={(e) => updateMonth(i, { length: Math.min(366, Math.max(1, Number(e.target.value) || 1)) })}
+              onChange={(n) => updateMonth(i, { length: Math.min(366, Math.max(1, n || 1)) })}
               placeholder="Days"
             />
             <button type="button" className="cw-remove" onClick={() => removeMonth(i)} title="Remove" aria-label="Remove">
@@ -421,22 +421,20 @@ function DatesStep({ config, onPatch }: StepProps): JSX.Element {
               ))}
             </select>
             <span className="cw-word">every</span>
-            <input
+            <NumField
               className="gb-input"
-              type="number"
               min={1}
               style={{ width: 60 }}
               value={rule.interval}
-              onChange={(e) => updateLeapRule(i, { interval: Math.max(1, Number(e.target.value) || 1) })}
+              onChange={(n) => updateLeapRule(i, { interval: Math.max(1, n || 1) })}
             />
             <span className="cw-word">years, offset</span>
-            <input
+            <NumField
               className="gb-input"
-              type="number"
               min={0}
               style={{ width: 60 }}
               value={rule.offset}
-              onChange={(e) => updateLeapRule(i, { offset: Math.max(0, Number(e.target.value) || 0) })}
+              onChange={(n) => updateLeapRule(i, { offset: Math.max(0, n || 0) })}
             />
             <button type="button" className="cw-remove" onClick={() => removeLeapRule(i)} title="Remove" aria-label="Remove">
               <XIcon size={12} />
@@ -494,14 +492,13 @@ function ClimateField({ label, value, onChange, min, max }: { label: string; val
   return (
     <label className="cw-field">
       <span>{label}</span>
-      <input
+      <NumField
         className="gb-input"
-        type="number"
         min={min}
         max={max}
 
         value={value}
-        onChange={(e) => onChange(Number(e.target.value) || 0)}
+        onChange={(n) => onChange(n || 0)}
       />
     </label>
   )
@@ -561,14 +558,13 @@ function SeasonsStep({ config, onPatch }: StepProps): JSX.Element {
               </select>
             </FieldLabel>
             <FieldLabel label="Starts Day">
-              <input
+              <NumField
                 className="gb-input"
-                type="number"
                 min={1}
                 max={config.months[season.startMonthIndex]?.length ?? 31}
                 style={{ width: 64 }}
                 value={season.startDay}
-                onChange={(e) => updateSeason(i, { startDay: Math.max(1, Number(e.target.value) || 1) })}
+                onChange={(n) => updateSeason(i, { startDay: Math.max(1, n || 1) })}
               />
             </FieldLabel>
             <button type="button" className="cw-remove" onClick={() => removeSeason(i)} title="Remove" aria-label="Remove">
@@ -751,12 +747,11 @@ function ErasStep({ config, onPatch }: StepProps): JSX.Element {
               placeholder="{year} AC"
               title="How the year displays during this era — {year} is replaced with the actual number"
             />
-            <input
+            <NumField
               className="gb-input"
-              type="number"
               style={{ flex: 1 }}
               value={era.startYear}
-              onChange={(e) => updateEra(i, { startYear: Number(e.target.value) || 0 })}
+              onChange={(n) => updateEra(i, { startYear: n || 0 })}
               placeholder="Start year"
               title="The year this era begins"
             />
@@ -807,22 +802,20 @@ function CelestialStep({ config, onPatch }: StepProps): JSX.Element {
         <div key={moon.id} className="cw-line">
           <input type="color" title="Moon color" value={moon.color} onChange={(e) => updateMoon(i, { color: e.target.value })} className="cw-color" />
           <input className="gb-input" style={{ flex: 2 }} value={moon.name} onChange={(e) => updateMoon(i, { name: e.target.value })} placeholder="Moon name" />
-          <input
+          <NumField
             className="gb-input"
-            type="number"
             min={1}
             style={{ flex: 1 }}
             value={moon.cycleDays}
             title="Days from new moon to new moon"
-            onChange={(e) => updateMoon(i, { cycleDays: Math.max(1, Number(e.target.value) || 1) })}
+            onChange={(n) => updateMoon(i, { cycleDays: Math.max(1, n || 1) })}
           />
-          <input
+          <NumField
             className="gb-input"
-            type="number"
             style={{ flex: 1 }}
             value={moon.offset}
             title="Shifts which day starts the cycle — use this to desync two moons that share a cycle length"
-            onChange={(e) => updateMoon(i, { offset: Number(e.target.value) || 0 })}
+            onChange={(n) => updateMoon(i, { offset: n || 0 })}
           />
           <button type="button" className="cw-remove" onClick={() => removeMoon(i)} title="Remove" aria-label="Remove">
             <XIcon size={12} />
@@ -916,23 +909,21 @@ function EventsStep({ config, onPatch, notes }: StepProps & { notes: Note[] }): 
               </select>
             </FieldLabel>
             <FieldLabel label="Day">
-              <input
+              <NumField
                 className="gb-input"
-                type="number"
                 min={1}
                 max={config.months[event.date.monthIndex]?.length ?? 31}
                 style={{ width: 64 }}
                 value={event.date.day}
-                onChange={(e) => updateEvent(i, { date: { ...event.date, day: Math.max(1, Number(e.target.value) || 1) } })}
+                onChange={(n) => updateEvent(i, { date: { ...event.date, day: Math.max(1, n || 1) } })}
               />
             </FieldLabel>
             <FieldLabel label="Year">
-              <input
+              <NumField
                 className="gb-input"
-                type="number"
                 style={{ width: 72 }}
                 value={event.date.year}
-                onChange={(e) => updateEvent(i, { date: { ...event.date, year: Number(e.target.value) || 0 } })}
+                onChange={(n) => updateEvent(i, { date: { ...event.date, year: n || 0 } })}
               />
             </FieldLabel>
             <FieldLabel label="Repeats">

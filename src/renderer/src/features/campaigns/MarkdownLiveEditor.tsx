@@ -1,6 +1,6 @@
 import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { layerPoint, popupLayer } from '../../ui/popupLayer'
+import { layerView, popupLayer } from '../../ui/popupLayer'
 import { noteEditorMenu, pasteSpreadsheet, toggleWrap } from './noteEditorMenu'
 import { TableWidget } from './tableWidget'
 import { parseTable } from '../../markdownTable'
@@ -878,6 +878,44 @@ export const MarkdownLiveEditor = forwardRef<MarkdownLiveEditorHandle, MarkdownL
     const setMenuRef = useRef(setMenu)
     const [formatAt, setFormatAt] = useState<{ x: number; y: number } | null>(null)
     const setFormatAtRef = useRef(setFormatAt)
+    const formatAtRef = useRef(formatAt)
+    formatAtRef.current = formatAt
+    const formatBtnRef = useRef<HTMLButtonElement>(null)
+    const formatShown = !!formatAt && !menu
+    useEffect(() => {
+      const btn = formatBtnRef.current
+      if (!btn) return
+      // Acts the moment a finger lands: by the end of a tap iOS may have moved the selection, and the tap's own click
+      // would land on the menu that just opened under it. (Native listeners: React's touchstart can't preventDefault.)
+      const open = (e: Event): void => {
+        e.preventDefault()
+        const view = viewRef.current
+        const at = formatAtRef.current
+        if (!view || !at) return
+        view.contentDOM.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: at.x, clientY: at.y - 4 }))
+        // Out of the note, so iOS closes its own Cut/Copy/Paste bar over the menu; the editor keeps the selection the menu acts on.
+        view.contentDOM.blur()
+      }
+      btn.addEventListener('touchstart', open, { passive: false })
+      btn.addEventListener('mousedown', open)
+      return () => {
+        btn.removeEventListener('touchstart', open)
+        btn.removeEventListener('mousedown', open)
+      }
+    }, [formatShown])
+    // The keyboard opening or closing moves that corner.
+    const [, relayout] = useState(0)
+    useEffect(() => {
+      const vv = window.visualViewport
+      if (!formatShown || !vv) return
+      const bump = (): void => relayout((n) => n + 1)
+      vv.addEventListener('resize', bump)
+      vv.addEventListener('scroll', bump)
+      return () => {
+        vv.removeEventListener('resize', bump)
+        vv.removeEventListener('scroll', bump)
+      }
+    }, [formatShown])
     const playersRef = useRef<TablePlayer[]>(players ?? [])
     const viewerRef = useRef<Viewer>(viewer)
     const insertMenuRef = useRef<ContextMenuItem[]>(insertMenu ?? [])
@@ -1029,20 +1067,23 @@ export const MarkdownLiveEditor = forwardRef<MarkdownLiveEditorHandle, MarkdownL
         />
         <ContextMenu state={menu} onClose={() => setMenu(null)} />
         {formatAt &&
-          !menu &&
+          formatShown &&
           createPortal(
             <button
+              ref={formatBtnRef}
               type="button"
-              className="gb-btn gb-btn--secondary gb-format-btn"
-              style={{ position: 'fixed', left: layerPoint(formatAt.x, formatAt.y).x - 12, top: layerPoint(formatAt.x, formatAt.y).y + 10, zIndex: 60 }}
-              // Keeps the editor focused, so the selection the menu acts on stays.
-              onPointerDown={(e) => e.preventDefault()}
-              onMouseDown={(e) => e.preventDefault()}
-              onClick={() => {
-                const view = viewRef.current
-                if (!view) return
-                const { x, y } = formatAt
-                view.contentDOM.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: y - 4 }))
+              className="gb-btn gb-btn--primary gb-format-btn"
+              style={{
+                // The bottom-right corner of what's showing (above the keyboard), not beside the selection: iOS puts its
+                // own Cut/Copy/Paste bar just above or below a selection, where it would cover the button.
+                position: 'fixed',
+                left: layerView().right - 16,
+                top: layerView().bottom - 16,
+                transform: 'translate(-100%, -100%)',
+                zIndex: 60,
+                minHeight: 44,
+                padding: '0 18px',
+                boxShadow: 'var(--shadow-lg)'
               }}
             >
               Format

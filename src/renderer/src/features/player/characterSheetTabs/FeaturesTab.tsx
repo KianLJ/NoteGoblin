@@ -13,6 +13,7 @@ import { playAbilitySfx } from '../../audio/sfxBoardEngine'
 import { SubclassChooser } from '../AsiChoosers'
 import { ChoiceList, useChoiceEditor } from '../ChoiceCards'
 import { XIcon } from '../../../ui/icons'
+import { NumField } from '../../../ui/NumField'
 
 interface FeaturesDraft {
   features: Feature[]
@@ -574,13 +575,12 @@ function PoolTracker({
         <span style={{ fontSize: 15, fontWeight: 700, color: 'var(--accent)', minWidth: 56 }} title={temp ? `${max - used} regular + ${temp} temporary` : undefined}>
           {available} / {max}
         </span>
-        <input
-          type="number"
+        <NumField
           min={1}
           className="gb-input"
           value={amount}
           disabled={readOnly}
-          onChange={(e) => setAmount(Math.max(1, Number(e.target.value) || 1))}
+          onChange={(n) => setAmount(Math.max(1, n || 1))}
           style={{ width: 52, fontSize: 12 }}
         />
         <button type="button" disabled={readOnly || available < amount} onClick={() => onSpend(amount)} className="gb-btn gb-btn--secondary" style={spendButtonStyle} title="Spend this many (temporary points first)">

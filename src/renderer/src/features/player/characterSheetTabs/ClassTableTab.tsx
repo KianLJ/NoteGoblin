@@ -7,6 +7,7 @@ import { useAutosaveDraft } from '../useAutosaveDraft'
 import { useDerivedSheet } from '../useDerivedSheet'
 import { HoverDetailCard } from '../HoverDetailCard'
 import { XIcon } from '../../../ui/icons'
+import { NumField } from '../../../ui/NumField'
 
 const ORDINALS = ['1st', '2nd', '3rd', '4th', '5th', '6th', '7th', '8th', '9th']
 
@@ -62,15 +63,14 @@ export function ClassTableTab({ character, onSave, readOnly }: ClassTableTabProp
                   value={feature.className}
                   onChange={(e) => updateCustom(feature.id, { className: e.target.value })}
                 />
-                <input
-                  type="number"
+                <NumField
                   min={1}
                   max={20}
                   className="gb-input"
                   style={{ width: 70 }}
                   placeholder="Lvl"
                   value={feature.level}
-                  onChange={(e) => updateCustom(feature.id, { level: Number(e.target.value) })}
+                  onChange={(n) => updateCustom(feature.id, { level: n })}
                 />
                 <input
                   className="gb-input"

@@ -23,6 +23,7 @@ import { EntryCard, EntryCardTitle } from '../EntryCard'
 import { CustomItemForm } from '../CustomItemForm'
 import { ChoiceList, useChoiceEditor } from '../ChoiceCards'
 import { Button } from '../../../ui/Button'
+import { NumField } from '../../../ui/NumField'
 
 interface InventoryDraft {
   currency: Currency
@@ -212,13 +213,12 @@ export function InventoryTab({ character, onSave, readOnly }: InventoryTabProps)
               <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)' }} title={registry.vocabulary.currencies.find((c) => c.id === id)?.name}>
                 {registry.terminology[`currency.${id}`] ?? label}
               </span>
-              <input
-                type="number"
+              <NumField
                 min={0}
                 className="gb-input"
                 style={{ width: 52, padding: '3px 6px', fontSize: 13 }}
                 value={draft.currency[id]}
-                onChange={(e) => patch({ currency: { ...draft.currency, [id]: Number(e.target.value) } })}
+                onChange={(n) => patch({ currency: { ...draft.currency, [id]: n } })}
               />
             </div>
           ))}
@@ -228,14 +228,13 @@ export function InventoryTab({ character, onSave, readOnly }: InventoryTabProps)
               <span style={{ fontSize: 11, fontWeight: 700, color: 'var(--text-muted)' }} title={`Worth ${c.valueInBase} base coin${c.valueInBase === 1 ? '' : 's'}`}>
                 {registry.terminology[`currency.${c.id}`] ?? c.name}
               </span>
-              <input
-                type="number"
+              <NumField
                 min={0}
                 className="gb-input"
                 style={{ width: 52, padding: '3px 6px', fontSize: 13 }}
                 value={character.packCurrency?.[c.id] ?? 0}
                 disabled={readOnly}
-                onChange={(e) => onSave({ packCurrency: { ...character.packCurrency, [c.id]: Number(e.target.value) } })}
+                onChange={(n) => onSave({ packCurrency: { ...character.packCurrency, [c.id]: n } })}
               />
             </div>
           ))}
@@ -304,13 +303,12 @@ export function InventoryTab({ character, onSave, readOnly }: InventoryTabProps)
                   onRemove={() => patch({ equipment: draft.equipment.filter((i) => i.id !== item.id) })}
                 >
                   <Field label="Qty">
-                    <input
-                      type="number"
+                    <NumField
                       min={0}
                       className="gb-input"
                       style={{ width: 60 }}
                       value={item.quantity}
-                      onChange={(e) => updateItem(item.id, { quantity: Number(e.target.value) })}
+                      onChange={(n) => updateItem(item.id, { quantity: n })}
                     />
                   </Field>
                   {!magicItem && (

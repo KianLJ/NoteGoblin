@@ -41,6 +41,7 @@ import { Button } from '../../../ui/Button'
 import { useSheetRoller } from '../../dice/useSheetRoller'
 import { RollButton } from '../../dice/RollButton'
 import { DIE_SIDES, diceGroups, type AdvantageMode, type DieSides } from '@shared/dice'
+import { NumField } from '../../../ui/NumField'
 
 interface CombatDraft {
   attacks: Attack[]
@@ -981,14 +982,13 @@ function CompanionCard({
         </span>
         <label style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
           HP
-          <input
+          <NumField
             className="gb-input"
-            type="number"
             value={c.currentHp}
             min={0}
             max={c.maxHp}
             disabled={readOnly}
-            onChange={(e) => onSave({ currentHp: Math.max(0, Math.min(c.maxHp, Number(e.target.value) || 0)) })}
+            onChange={(n) => onSave({ currentHp: Math.max(0, Math.min(c.maxHp, n || 0)) })}
             style={{ width: 52, fontSize: 12, padding: '2px 4px' }}
           />
           / {c.maxHp}

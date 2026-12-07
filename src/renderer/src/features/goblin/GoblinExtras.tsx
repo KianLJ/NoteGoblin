@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { GoblinProposal } from '@shared/relay'
 import { computeEncounterDifficulty, DIFFICULTY_LABELS } from '@shared/encounter'
-import { changeStanding, type CampaignReputation } from '@shared/reputation'
+import { changeStanding, rangeFor, type CampaignReputation } from '@shared/reputation'
 import type { CampaignQuests } from '@shared/quests'
 import { formatCr, type BestiaryMonster } from '../../data/bestiary'
 import { loadSavedEncounters, saveSavedEncounters } from '../../data/savedEncounters'
@@ -201,7 +201,7 @@ export function ProposalCard({ proposal, hooks, monsters, partyLevels }: { propo
           const entry = r.data.entries.find((e) => e.name.toLowerCase() === name.toLowerCase())
           if (!entry) throw new Error(`${name} isn’t in your reputation tracker yet.`)
           // The party only learns why if they already know who this is.
-          const moved = changeStanding(entry, delta, reason, entry.shared, crypto.randomUUID(), new Date().toISOString())
+          const moved = changeStanding(entry, delta, reason, entry.shared, crypto.randomUUID(), new Date().toISOString(), rangeFor(entry, r.data))
           const next: CampaignReputation = { ...r.data, entries: r.data.entries.map((e) => (e.id === entry.id ? moved : e)) }
           const saved = await window.goblin.reputation.save(campaign.id, next)
           if (!saved.ok) throw new Error(saved.error)

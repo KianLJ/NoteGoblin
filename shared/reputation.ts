@@ -1,8 +1,8 @@
 /**
  * A campaign's reputation tracker: where the party stands with the people and powers of the world — NPCs, factions,
  * guilds, temples, kingdoms — and general standing with no one in particular (renown, notoriety, a town's whispers),
- * each from −10 to +10 with the history of what moved it. What each standing is called (Hated … Exalted) the DM can
- * change for the whole campaign, or for one tracker on its own. One JSON
+ * each from −10 to +10 (or a range of the DM's own) with the history of what moved it. What each standing is called
+ * (Hated … Exalted), and the range it runs over, the DM can change for the whole campaign, or for one tracker on its own. One JSON
  * document per campaign (campaign_reputation), written by the DM. Each entry is secret until the DM shows it; a
  * player gets the shown ones without the DM's secret notes, and only the history the DM marked as known.
  */
@@ -22,6 +22,14 @@ export const REP_KIND_LABEL: Record<RepKind, string> = {
 
 export const MIN_STANDING = -10
 export const MAX_STANDING = 10
+/** How far a range of the DM's own can go, either way. */
+export const REP_LIMIT = 1000
+
+/** The lowest and highest a standing can be. */
+export interface RepRange {
+  min: number
+  max: number
+}
 
 /** A named level of standing: it covers every standing from `from` up to the next level's. */
 export interface RepTier {
@@ -52,12 +60,34 @@ export function tiersFor(entry: Pick<RepEntry, 'tiers'>, doc: Pick<CampaignReput
   return entry.tiers ?? doc?.tiers ?? STANDING_TIERS
 }
 
+/**
+ * The range a set of levels runs over: from where the lowest level starts up to `top` (the default +10), and never
+ * below the start of the highest level.
+ */
+export function rangeOf(tiers: readonly RepTier[], top?: number): RepRange {
+  const min = tiers[0]?.from ?? MIN_STANDING
+  const last = tiers[tiers.length - 1]?.from ?? min
+  return { min, max: Math.max(top ?? MAX_STANDING, last, min + 1) }
+}
+
+/** The range a tracker moves over: the one that goes with its levels (its own, the campaign's, or −10…+10). */
+export function rangeFor(entry: Pick<RepEntry, 'tiers' | 'top'>, doc: Pick<CampaignReputation, 'tiers' | 'top'> | null | undefined): RepRange {
+  if (entry.tiers) return rangeOf(entry.tiers, entry.top)
+  if (doc?.tiers) return rangeOf(doc.tiers, doc.top)
+  return { min: MIN_STANDING, max: MAX_STANDING }
+}
+
+/** A range's top as it can be trusted. */
+export function normalizeTop(raw: unknown): number | undefined {
+  return typeof raw === 'number' && Number.isFinite(raw) ? clampTo(raw, -REP_LIMIT, REP_LIMIT) : undefined
+}
+
 const MAX_TIERS = 21
 const MAX_TIER_LABEL = 40
 
 /**
- * A list of levels as it can be trusted: each a whole number in −10…+10 with a name, one per number, lowest first,
- * and the lowest stretched down to −10 so every standing has a name. Undefined when there's nothing usable.
+ * A list of levels as it can be trusted: each a whole number with a name, one per number, lowest first. The lowest
+ * one's start is the bottom of the range, so every standing has a name. Undefined when there's nothing usable.
  */
 export function normalizeTiers(raw: unknown): RepTier[] | undefined {
   if (!Array.isArray(raw)) return undefined
@@ -67,13 +97,11 @@ export function normalizeTiers(raw: unknown): RepTier[] | undefined {
     const r = t as Record<string, unknown>
     const label = str(r.label, MAX_TIER_LABEL)
     if (!label || typeof r.from !== 'number' || !Number.isFinite(r.from)) continue
-    const from = clampStanding(r.from)
+    const from = clampTo(r.from, -REP_LIMIT, REP_LIMIT)
     if (!byFrom.has(from)) byFrom.set(from, label)
   }
   const tiers = [...byFrom].sort((a, b) => a[0] - b[0]).slice(0, MAX_TIERS).map(([from, label]) => ({ from, label }))
-  if (!tiers.length) return undefined
-  tiers[0].from = MIN_STANDING
-  return tiers
+  return tiers.length ? tiers : undefined
 }
 
 /** One change to a standing, and why. */
@@ -105,12 +133,16 @@ export interface RepEntry {
   history: RepChange[]
   /** Its own names for its levels (a "Notoriety" tracker: Unknown … Infamous), instead of the campaign's. */
   tiers?: RepTier[]
+  /** With its own levels: the highest its standing goes (the lowest is where its lowest level starts). */
+  top?: number
 }
 
 export interface CampaignReputation {
   entries: RepEntry[]
   /** The campaign's own names for the levels, instead of Hated … Exalted. */
   tiers?: RepTier[]
+  /** With the campaign's own levels: the highest a standing goes. */
+  top?: number
 }
 
 const MAX_ENTRIES = 500
@@ -118,11 +150,13 @@ const MAX_HISTORY = 100
 const MAX_NAME = 120
 const MAX_TEXT = 2000
 
-const clampStanding = (n: number): number => Math.max(MIN_STANDING, Math.min(MAX_STANDING, Math.round(n)))
+const clampTo = (n: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, Math.round(n)))
 const str = (v: unknown, max: number): string | undefined => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : undefined)
 
 /** A tracker as it can be trusted. */
 export function normalizeReputation(raw: unknown): CampaignReputation {
+  const docTiers = normalizeTiers((raw as { tiers?: unknown })?.tiers)
+  const docTop = docTiers ? normalizeTop((raw as { top?: unknown })?.top) : undefined
   const list = (raw as { entries?: unknown })?.entries
   const entries: RepEntry[] = []
   for (const x of Array.isArray(list) ? list.slice(0, MAX_ENTRIES) : []) {
@@ -135,13 +169,13 @@ export function normalizeReputation(raw: unknown): CampaignReputation {
       if (typeof h !== 'object' || h === null) continue
       const c = h as Record<string, unknown>
       if (typeof c.id !== 'string' || typeof c.delta !== 'number' || !Number.isFinite(c.delta)) continue
-      history.push({ id: c.id.slice(0, 64), at: typeof c.at === 'string' ? c.at.slice(0, 40) : '', delta: Math.round(Math.max(-20, Math.min(20, c.delta))), reason: str(c.reason, MAX_NAME * 2) ?? '', known: c.known === true })
+      history.push({ id: c.id.slice(0, 64), at: typeof c.at === 'string' ? c.at.slice(0, 40) : '', delta: clampTo(c.delta, -2 * REP_LIMIT, 2 * REP_LIMIT), reason: str(c.reason, MAX_NAME * 2) ?? '', known: c.known === true })
     }
     const entry: RepEntry = {
       id: r.id.slice(0, 64),
       name,
       kind: (REP_KINDS as readonly string[]).includes(r.kind as string) ? (r.kind as RepKind) : 'other',
-      standing: typeof r.standing === 'number' && Number.isFinite(r.standing) ? clampStanding(r.standing) : 0,
+      standing: typeof r.standing === 'number' && Number.isFinite(r.standing) ? r.standing : 0,
       shared: r.shared === true,
       history
     }
@@ -154,6 +188,10 @@ export function normalizeReputation(raw: unknown): CampaignReputation {
     if (noteTitle) entry.noteTitle = noteTitle
     const tiers = normalizeTiers(r.tiers)
     if (tiers) entry.tiers = tiers
+    const top = tiers ? normalizeTop(r.top) : undefined
+    if (top !== undefined) entry.top = top
+    const range = rangeFor(entry, { tiers: docTiers, top: docTop })
+    entry.standing = clampTo(entry.standing, range.min, range.max)
     entries.push(entry)
   }
   // Who answers to whom, without loops (a faction can't be part of its own member).
@@ -171,13 +209,13 @@ export function normalizeReputation(raw: unknown): CampaignReputation {
     }
     if (e.partOf && !byId.has(e.partOf)) delete e.partOf
   }
-  const tiers = normalizeTiers((raw as { tiers?: unknown })?.tiers)
-  return tiers ? { entries, tiers } : { entries }
+  if (!docTiers) return { entries }
+  return docTop === undefined ? { entries, tiers: docTiers } : { entries, tiers: docTiers, top: docTop }
 }
 
-/** Moves a standing by `delta` (kept within −10…+10), noting why; the change is known to the party if `known`. */
-export function changeStanding(entry: RepEntry, delta: number, reason: string, known: boolean, id: string, at: string): RepEntry {
-  const standing = clampStanding(entry.standing + delta)
+/** Moves a standing by `delta` (kept within its range), noting why; the change is known to the party if `known`. */
+export function changeStanding(entry: RepEntry, delta: number, reason: string, known: boolean, id: string, at: string, range: RepRange = { min: MIN_STANDING, max: MAX_STANDING }): RepEntry {
+  const standing = clampTo(entry.standing + delta, range.min, range.max)
   const moved = standing - entry.standing
   if (!moved) return entry
   return { ...entry, standing, history: [...entry.history, { id, at, delta: moved, reason: reason.trim().slice(0, MAX_NAME * 2), known }].slice(-MAX_HISTORY) }
@@ -192,6 +230,7 @@ export function reputationForPlayer(doc: CampaignReputation): CampaignReputation
   return {
     // The level names aren't secret: the party sees where they stand in the DM's words.
     ...(doc.tiers ? { tiers: doc.tiers } : {}),
+    ...(doc.top !== undefined ? { top: doc.top } : {}),
     entries: doc.entries
       .filter((e) => e.shared)
       .map((e) => {

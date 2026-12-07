@@ -44,6 +44,7 @@ import { imageSize } from '../../data/propLibrary'
 import { PropLibrary } from './PropLibrary'
 import './mapSettings.css'
 import { useMapMarks } from './useMapMarks'
+import { NumField } from '../../ui/NumField'
 
 interface CombatViewProps {
   /** The session the DM is hosting — rolls and turn cues go to the table. */
@@ -957,7 +958,7 @@ function MapSettings({ map, onChange, onClose }: { map: BattleMap; onChange: (m:
             <strong>Feet per square</strong>
             <small>How far one square is, for moving and measuring.</small>
           </span>
-          <input type="number" min={1} className="gb-input bms-num" value={map.feetPerCell} onChange={(e) => onChange({ ...map, feetPerCell: Math.max(1, Number(e.target.value) || 5) })} aria-label="Feet per square" />
+          <NumField min={1} className="gb-input bms-num" value={map.feetPerCell} onChange={(n) => onChange({ ...map, feetPerCell: Math.max(1, n || 5) })} aria-label="Feet per square" />
         </div>
         <div className="bms-row">
           <span className="bms-text">

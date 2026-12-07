@@ -17,6 +17,7 @@ import { useTerms } from '../../content/terms'
 import { usePickerContent } from '../../content/pickerContent'
 import type { SheetState } from './useSheetState'
 import { AdvantageTag, DeathSaveRow, RaceExtrasPrompt, ResistancesSection, SubclassField, readPortraitFile } from './sheetBits'
+import { NumField } from '../../../ui/NumField'
 
 /** XP needed for each level (2024 rules, same as 2014). */
 const XP_FOR_LEVEL = [0, 300, 900, 2700, 6500, 14000, 23000, 34000, 48000, 64000, 85000, 100000, 120000, 140000, 165000, 195000, 225000, 265000, 305000, 355000]
@@ -312,7 +313,7 @@ function IdentityEditor({ s, name, onName }: { s: SheetState; name: string; onNa
       </button>
       <label className="gs-label">
         Experience points
-        <input type="number" min={0} className="gb-input" style={{ ...field, width: '100%', marginTop: 3 }} value={draft.experiencePoints} onChange={(e) => s.patch({ experiencePoints: Math.max(0, Number(e.target.value) || 0) })} />
+        <NumField min={0} className="gb-input" style={{ ...field, width: '100%', marginTop: 3 }} value={draft.experiencePoints} onChange={(n) => s.patch({ experiencePoints: Math.max(0, n || 0) })} />
       </label>
     </div>
   )
@@ -353,24 +354,22 @@ export function HitPointsCard({ s }: { s: SheetState }): JSX.Element {
         {readOnly ? (
           <span className="gs-hp-now">{draft.currentHp}</span>
         ) : (
-          <input
-            type="number"
+          <NumField
             aria-label="Current hit points"
             className="gs-hp-now"
             value={draft.currentHp}
-            onChange={(e) => s.patch({ currentHp: Number(e.target.value) })}
+            onChange={(n) => s.patch({ currentHp: n })}
             style={{ width: 76, background: 'transparent', border: '1px solid transparent', borderRadius: 'var(--radius-sm)', padding: 0 }}
           />
         )}
         <span style={{ color: 'var(--text-muted)' }}>/ {maxHp}</span>
         <label className="gs-chip gs-chip--blue" style={{ marginLeft: 'auto' }} title="Temporary hit points: lost first, gone on a long rest">
           +
-          <input
-            type="number"
+          <NumField
             min={0}
             value={draft.tempHp}
             disabled={readOnly}
-            onChange={(e) => s.patch({ tempHp: Math.max(0, Number(e.target.value) || 0) })}
+            onChange={(n) => s.patch({ tempHp: Math.max(0, n || 0) })}
             style={{ width: 28, background: 'transparent', border: 0, color: 'inherit', font: 'inherit', padding: 0, textAlign: 'center' }}
             aria-label="Temporary hit points"
           />
@@ -640,15 +639,14 @@ export function AbilityTiles({ s }: { s: SheetState }): JSX.Element {
                   </div>
                   <div className="gs-ability-mod">{formatModifier(a.mod)}</div>
                   {editing ? (
-                    <input
-                      type="number"
+                    <NumField
                       min={1}
                       max={30}
                       className="gb-input"
                       style={{ width: '100%', textAlign: 'center', padding: '2px 4px' }}
                       value={s.draft.abilityScores[id as Ability]}
                       onClick={(e) => e.stopPropagation()}
-                      onChange={(e) => s.updateAbilityScore(id as Ability, Number(e.target.value))}
+                      onChange={(n) => s.updateAbilityScore(id as Ability, n)}
                       aria-label={`${label} score`}
                     />
                   ) : (

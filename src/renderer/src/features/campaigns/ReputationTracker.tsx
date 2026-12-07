@@ -2,8 +2,10 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   changeStanding,
   MAX_STANDING,
-  MIN_STANDING,
   normalizeTiers,
+  rangeFor,
+  rangeOf,
+  REP_LIMIT,
   REP_KIND_LABEL,
   REP_KINDS,
   STANDING_TIERS,
@@ -12,17 +14,19 @@ import {
   type CampaignReputation,
   type RepEntry,
   type RepKind,
+  type RepRange,
   type RepTier
 } from '@shared/reputation'
 import { offerUndo } from '../../ui/undo'
 import { GoblinLoader } from '../../ui/GoblinLoader'
 import { PencilIcon, XIcon } from '../../ui/icons'
 import './reputation.css'
+import { NumField } from '../../ui/NumField'
 
 /**
  * The Reputation box (shared/reputation.ts): where the party stands with the world's NPCs, factions, guilds,
  * temples and kingdoms, and in general (renown, notoriety). The DM can rename the levels (Hated … Exalted) for the
- * campaign, or give one tracker levels of its own. Each shows a −10…+10 meter and its standing's name; − and + move it (the DM's), noting the
+ * campaign, or give one tracker levels of its own, with a range of its own. Each shows a meter over its range and its standing's name; − and + move it (the DM's), noting the
  * change, and a change's reason can be written in its history and shown to the party or kept. Entries nest under who
  * they answer to. Each is secret until the DM shows it with its eye; a player sees the shown ones, read-only.
  */
@@ -58,9 +62,9 @@ export function ReputationTracker({
     })
   }, [campaignId, sessionId])
 
-  function save(entries: RepEntry[], tiers: RepTier[] | undefined = latest.current?.tiers): void {
+  function save(entries: RepEntry[], tiers: RepTier[] | undefined = latest.current?.tiers, top: number | undefined = latest.current?.top): void {
     if (!campaignId || readOnly) return
-    const next: CampaignReputation = tiers ? { entries, tiers } : { entries }
+    const next: CampaignReputation = !tiers ? { entries } : top === undefined ? { entries, tiers } : { entries, tiers, top }
     setDoc(next)
     void window.goblin.reputation.save(campaignId, next).then((r) => {
       if (!r.ok) setError(r.error)
@@ -74,6 +78,7 @@ export function ReputationTracker({
   const [editing, setEditing] = useState<string | null>(null)
   // The campaign's level names, while the DM is changing them.
   const [levels, setLevels] = useState<RepTier[] | null>(null)
+  const [levelsTop, setLevelsTop] = useState<number | undefined>(undefined)
 
   const entries = doc?.entries ?? []
   const byId = useMemo(() => new Map(entries.map((e) => [e.id, e])), [entries])
@@ -85,7 +90,7 @@ export function ReputationTracker({
   const children = (id: string): RepEntry[] => (filtering ? [] : entries.filter((e) => e.partOf === id))
 
   function nudge(e: RepEntry, delta: number): void {
-    update(e.id, (x) => changeStanding(x, delta, '', x.shared, crypto.randomUUID(), new Date().toISOString()))
+    update(e.id, (x) => changeStanding(x, delta, '', x.shared, crypto.randomUUID(), new Date().toISOString(), rangeFor(x, latest.current)))
     setOpen(e.id)
   }
 
@@ -100,10 +105,11 @@ export function ReputationTracker({
     const kids = children(e.id)
     const tiers = tiersFor(e, doc)
     const label = standingLabel(e.standing, tiers)
+    const range = rangeFor(e, doc)
     if (editing === e.id)
       return (
         <li key={e.id}>
-          <EntryForm initial={e} entries={entries} campaignTiers={doc?.tiers} noteTitles={noteTitles} onCancel={() => setEditing(null)} onSave={(next) => (update(e.id, () => next), setEditing(null))} />
+          <EntryForm initial={e} entries={entries} campaignTiers={doc?.tiers} campaignTop={doc?.top} noteTitles={noteTitles} onCancel={() => setEditing(null)} onSave={(next) => (update(e.id, () => next), setEditing(null))} />
         </li>
       )
     const isOpen = open === e.id
@@ -139,13 +145,13 @@ export function ReputationTracker({
           </div>
           <div className="gb-rep-standing">
             {!readOnly && (
-              <button type="button" className="gb-rep-step" onClick={() => nudge(e, -1)} disabled={e.standing <= MIN_STANDING} aria-label={`Worse with ${e.name}`} title="Worse">
+              <button type="button" className="gb-rep-step" onClick={() => nudge(e, -1)} disabled={e.standing <= range.min} aria-label={`Worse with ${e.name}`} title="Worse">
                 −
               </button>
             )}
-            <Meter standing={e.standing} label={label} />
+            <Meter standing={e.standing} range={range} label={label} />
             {!readOnly && (
-              <button type="button" className="gb-rep-step" onClick={() => nudge(e, 1)} disabled={e.standing >= MAX_STANDING} aria-label={`Better with ${e.name}`} title="Better">
+              <button type="button" className="gb-rep-step" onClick={() => nudge(e, 1)} disabled={e.standing >= range.max} aria-label={`Better with ${e.name}`} title="Better">
                 +
               </button>
             )}
@@ -184,7 +190,10 @@ export function ReputationTracker({
             type="button"
             className="gb-rep-levels-btn"
             aria-expanded={levels !== null}
-            onClick={() => setLevels(levels ? null : [...(doc.tiers ?? STANDING_TIERS)])}
+            onClick={() => {
+              setLevels(levels ? null : [...(doc.tiers ?? STANDING_TIERS)])
+              setLevelsTop(doc.tiers ? doc.top : undefined)
+            }}
             title="Rename the levels of standing, for every tracker that doesn't have its own"
           >
             Levels
@@ -200,9 +209,16 @@ export function ReputationTracker({
         <div className="gb-quest-form gb-rep-levels">
           <strong>Levels of standing</strong>
           <small>What each standing is called, for every tracker without levels of its own.</small>
-          <LevelsEditor tiers={levels} onChange={setLevels} />
+          <LevelsEditor tiers={levels} onChange={setLevels} top={levelsTop} onTop={setLevelsTop} />
           <div className="gb-quest-form-actions">
-            <button type="button" className="gb-quest-form-cancel" onClick={() => setLevels([...STANDING_TIERS])}>
+            <button
+              type="button"
+              className="gb-quest-form-cancel"
+              onClick={() => {
+                setLevels([...STANDING_TIERS])
+                setLevelsTop(undefined)
+              }}
+            >
               Reset to default
             </button>
             <button type="button" className="gb-quest-form-cancel" onClick={() => setLevels(null)}>
@@ -213,8 +229,9 @@ export function ReputationTracker({
               className="gb-quest-form-save"
               onClick={() => {
                 const tiers = normalizeTiers(levels)
-                const isDefault = !!tiers && tiers.length === STANDING_TIERS.length && tiers.every((t, i) => t.from === STANDING_TIERS[i].from && t.label === STANDING_TIERS[i].label)
-                save(entries, isDefault ? undefined : tiers)
+                const top = tiers ? rangeOf(tiers, levelsTop).max : undefined
+                const isDefault = !!tiers && top === MAX_STANDING && tiers.length === STANDING_TIERS.length && tiers.every((t, i) => t.from === STANDING_TIERS[i].from && t.label === STANDING_TIERS[i].label)
+                save(entries, isDefault ? undefined : tiers, isDefault ? undefined : top)
                 setLevels(null)
               }}
             >
@@ -234,6 +251,7 @@ export function ReputationTracker({
         <EntryForm
           entries={entries}
           campaignTiers={doc.tiers}
+          campaignTop={doc.top}
           noteTitles={noteTitles}
           onCancel={() => setEditing(null)}
           onSave={(next) => {
@@ -257,63 +275,78 @@ export function ReputationTracker({
   )
 }
 
-/** −10…+10: a bar from the middle, red to one side, green to the other. */
-function Meter({ standing, label }: { standing: number; label: string }): JSX.Element {
-  const half = (Math.abs(standing) / MAX_STANDING) * 50
+/** Over its range: a bar from 0 (the middle of −10…+10), red below it, green above; from the end if 0 is outside it. */
+function Meter({ standing, range, label }: { standing: number; range: RepRange; label: string }): JSX.Element {
+  const at = (n: number): number => ((Math.max(range.min, Math.min(range.max, n)) - range.min) / (range.max - range.min)) * 100
+  const zero = at(0)
+  const here = at(standing)
   return (
-    <span className="gb-rep-meter" role="meter" aria-valuemin={MIN_STANDING} aria-valuemax={MAX_STANDING} aria-valuenow={standing} aria-label={label}>
-      <span className={`gb-rep-meter-fill ${standing < 0 ? 'gb-rep-meter-fill--bad' : 'gb-rep-meter-fill--good'}`} style={standing < 0 ? { right: '50%', width: `${half}%` } : { left: '50%', width: `${half}%` }} />
-      <span className="gb-rep-meter-mid" />
+    <span className="gb-rep-meter" role="meter" aria-valuemin={range.min} aria-valuemax={range.max} aria-valuenow={standing} aria-label={label}>
+      <span className={`gb-rep-meter-fill ${standing < 0 ? 'gb-rep-meter-fill--bad' : 'gb-rep-meter-fill--good'}`} style={{ left: `${Math.min(zero, here)}%`, width: `${Math.abs(here - zero)}%` }} />
+      {zero > 0 && zero < 100 && <span className="gb-rep-meter-mid" style={{ left: `calc(${zero}% - 1px)` }} />}
     </span>
   )
 }
 
 /** What moved a standing, newest first. The DM writes why, and shows a change to the party or keeps it. */
 function History({ entry, readOnly, onChange }: { entry: RepEntry; readOnly: boolean; onChange: (history: RepEntry['history']) => void }): JSX.Element | null {
+  const [all, setAll] = useState(false)
   const list = [...entry.history].reverse()
   if (!list.length) return readOnly ? null : <p className="gb-stash-hint">Use − and + to move it; each change is noted here.</p>
+  const shown = all ? list : list.slice(0, HISTORY_SHOWN)
   return (
-    <ul className="gb-rep-history" aria-label="What changed it">
-      {list.map((h) => (
-        <li key={h.id} className={!readOnly && !h.known ? 'gb-rep-change--kept' : undefined}>
-          <span className={`gb-rep-delta ${h.delta > 0 ? 'gb-rep-delta--up' : 'gb-rep-delta--down'}`}>{h.delta > 0 ? `+${h.delta}` : h.delta}</span>
-          {readOnly ? (
-            <span className="gb-rep-reason">{h.reason || 'Something changed.'}</span>
-          ) : (
-            <>
-              <input
-                className="gb-rep-reason-input"
-                defaultValue={h.reason}
-                placeholder="Why? (Enter to keep)"
-                aria-label="Why it changed"
-                maxLength={240}
-                onBlur={(e) => e.target.value !== h.reason && onChange(entry.history.map((x) => (x.id === h.id ? { ...x, reason: e.target.value.trim() } : x)))}
-                onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
-              />
-              <button
-                type="button"
-                className="gb-switcher-icon"
-                onClick={() => onChange(entry.history.map((x) => (x.id === h.id ? { ...x, known: !x.known } : x)))}
-                title={h.known ? 'The party knows why — click to keep it to yourself' : 'Kept to yourself — click to show the party'}
-                aria-pressed={h.known}
-                aria-label="The party knows why"
-              >
-                <EyeGlyph open={h.known} />
-              </button>
-            </>
-          )}
-          {h.at && <time className="gb-rep-when" dateTime={h.at}>{new Date(h.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</time>}
-        </li>
-      ))}
-    </ul>
+    <>
+      <ul className="gb-rep-history" aria-label="What changed it">
+        {shown.map((h) => (
+          <li key={h.id} className={!readOnly && !h.known ? 'gb-rep-change--kept' : undefined}>
+            <span className={`gb-rep-delta ${h.delta > 0 ? 'gb-rep-delta--up' : 'gb-rep-delta--down'}`}>{h.delta > 0 ? `+${h.delta}` : h.delta}</span>
+            {readOnly ? (
+              <span className="gb-rep-reason">{h.reason || 'Something changed.'}</span>
+            ) : (
+              <>
+                <input
+                  className="gb-rep-reason-input"
+                  defaultValue={h.reason}
+                  placeholder="Why? (Enter to keep)"
+                  aria-label="Why it changed"
+                  maxLength={240}
+                  onBlur={(e) => e.target.value !== h.reason && onChange(entry.history.map((x) => (x.id === h.id ? { ...x, reason: e.target.value.trim() } : x)))}
+                  onKeyDown={(e) => e.key === 'Enter' && (e.target as HTMLInputElement).blur()}
+                />
+                <button
+                  type="button"
+                  className="gb-switcher-icon"
+                  onClick={() => onChange(entry.history.map((x) => (x.id === h.id ? { ...x, known: !x.known } : x)))}
+                  title={h.known ? 'The party knows why — click to keep it to yourself' : 'Kept to yourself — click to show the party'}
+                  aria-pressed={h.known}
+                  aria-label="The party knows why"
+                >
+                  <EyeGlyph open={h.known} />
+                </button>
+              </>
+            )}
+            {h.at && <time className="gb-rep-when" dateTime={h.at}>{new Date(h.at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })}</time>}
+          </li>
+        ))}
+      </ul>
+      {list.length > HISTORY_SHOWN && (
+        <button type="button" className="gb-rep-history-more" onClick={() => setAll(!all)} aria-expanded={all}>
+          {all ? 'Show fewer' : `Show all ${list.length} changes`}
+        </button>
+      )}
+    </>
   )
 }
+
+/** The newest changes shown under a tracker; the rest wait behind "Show all". */
+const HISTORY_SHOWN = 3
 
 /** Adding or editing someone: their name and kind, who they answer to, what the party knows, your notes, a note. */
 function EntryForm({
   initial,
   entries,
   campaignTiers,
+  campaignTop,
   noteTitles,
   onSave,
   onCancel
@@ -321,12 +354,14 @@ function EntryForm({
   initial?: RepEntry
   entries: RepEntry[]
   campaignTiers?: RepTier[]
+  campaignTop?: number
   noteTitles?: string[]
   onSave: (e: RepEntry) => void
   onCancel: () => void
 }): JSX.Element {
   const [d, setD] = useState<RepEntry>(initial ?? { id: crypto.randomUUID(), name: '', kind: 'npc', standing: 0, shared: false, history: [] })
   const set = <K extends keyof RepEntry>(k: K, v: RepEntry[K]): void => setD((p) => ({ ...p, [k]: v }))
+  const startRange = rangeFor({ tiers: d.tiers && normalizeTiers(d.tiers), top: d.top }, { tiers: campaignTiers, top: campaignTop })
   // Not itself, nor anyone under it.
   const under = (id: string): boolean => {
     let e = entries.find((x) => x.id === id)
@@ -342,7 +377,7 @@ function EntryForm({
       className="gb-quest-form gb-rep-form"
       onSubmit={(e) => {
         e.preventDefault()
-        if (d.name.trim()) onSave({ ...d, name: d.name.trim(), description: d.description?.trim() || undefined, secret: d.secret?.trim() || undefined, noteTitle: d.noteTitle?.trim() || undefined, partOf: d.partOf || undefined, tiers: d.tiers && normalizeTiers(d.tiers) })
+        if (d.name.trim()) onSave({ ...d, name: d.name.trim(), description: d.description?.trim() || undefined, secret: d.secret?.trim() || undefined, noteTitle: d.noteTitle?.trim() || undefined, partOf: d.partOf || undefined, tiers: d.tiers && normalizeTiers(d.tiers), top: d.tiers ? d.top : undefined })
       }}
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
@@ -372,7 +407,7 @@ function EntryForm({
       {!initial && (
         <label className="gb-rep-start">
           Starts at
-          <input type="range" min={MIN_STANDING} max={MAX_STANDING} value={d.standing} onChange={(e) => set('standing', Number(e.target.value))} aria-label="Starting standing" />
+          <input type="range" min={startRange.min} max={startRange.max} value={Math.max(startRange.min, Math.min(startRange.max, d.standing))} onChange={(e) => set('standing', Number(e.target.value))} aria-label="Starting standing" />
           <span>
             {standingLabel(d.standing, d.tiers ?? campaignTiers)} ({d.standing > 0 ? `+${d.standing}` : d.standing})
           </span>
@@ -389,11 +424,15 @@ function EntryForm({
         </datalist>
       )}
       <label className="gb-quest-form-toggle">
-        <input type="checkbox" checked={!!d.tiers} onChange={(e) => set('tiers', e.target.checked ? [...(campaignTiers ?? STANDING_TIERS)] : undefined)} />
+        <input
+          type="checkbox"
+          checked={!!d.tiers}
+          onChange={(e) => setD((p) => ({ ...p, tiers: e.target.checked ? [...(campaignTiers ?? STANDING_TIERS)] : undefined, top: e.target.checked && campaignTiers ? campaignTop : undefined }))}
+        />
         <span className="gb-toggle-track" aria-hidden="true" />
         Its own levels
       </label>
-      {d.tiers && <LevelsEditor tiers={d.tiers} onChange={(tiers) => set('tiers', tiers)} />}
+      {d.tiers && <LevelsEditor tiers={d.tiers} onChange={(tiers) => set('tiers', tiers)} top={d.top} onTop={(top) => set('top', top)} />}
       <label className="gb-quest-form-toggle">
         <input type="checkbox" checked={d.shared} onChange={(e) => set('shared', e.target.checked)} />
         <span className="gb-toggle-track" aria-hidden="true" />
@@ -412,26 +451,27 @@ function EntryForm({
 }
 
 /**
- * Naming the levels: each row is where a level starts (−10…+10) and what it's called. The first always starts at −10
- * so every standing has a name; the rest sort themselves when saved.
+ * Naming the levels: each row is where a level starts and what it's called. The lowest level's start is the bottom of
+ * the range, and the highest standing its top (−10…+10 by default); the rows sort themselves when saved.
  */
-function LevelsEditor({ tiers, onChange }: { tiers: RepTier[]; onChange: (tiers: RepTier[]) => void }): JSX.Element {
+function LevelsEditor({ tiers, onChange, top, onTop }: { tiers: RepTier[]; onChange: (tiers: RepTier[]) => void; top: number | undefined; onTop: (top: number) => void }): JSX.Element {
   const setAt = (i: number, patch: Partial<RepTier>): void => onChange(tiers.map((t, j) => (j === i ? { ...t, ...patch } : t)))
-  const top = tiers.reduce((m, t) => Math.max(m, t.from), MIN_STANDING)
+  const lowest = tiers.reduce((m, t) => Math.min(m, t.from), REP_LIMIT)
+  const highestLevel = tiers.reduce((m, t) => Math.max(m, t.from), -REP_LIMIT)
+  const max = Math.max(top ?? MAX_STANDING, highestLevel, lowest + 1)
   return (
     <div className="gb-rep-levels-list">
       {tiers.map((t, i) => (
         <div key={i} className="gb-rep-level">
-          <input
+          <NumField
             className="gb-input gb-rep-level-from"
-            type="number"
-            min={MIN_STANDING}
-            max={MAX_STANDING}
-            value={i === 0 ? MIN_STANDING : t.from}
-            disabled={i === 0}
-            title={i === 0 ? 'The lowest level always starts at −10' : 'Starts at this standing'}
+            min={-REP_LIMIT}
+            max={REP_LIMIT}
+            step={1}
+            value={t.from}
+            title={t.from === lowest ? 'The lowest standing: where the range starts' : 'Starts at this standing'}
             aria-label={`Level ${i + 1} starts at`}
-            onChange={(e) => setAt(i, { from: Math.max(MIN_STANDING, Math.min(MAX_STANDING, Math.round(Number(e.target.value) || 0))) })}
+            onChange={(n) => setAt(i, { from: Math.round(n) })}
           />
           <input className="gb-input" value={t.label} maxLength={40} placeholder="Name" aria-label={`Level ${i + 1} name`} onChange={(e) => setAt(i, { label: e.target.value })} />
           <button type="button" className="gb-switcher-icon gb-switcher-icon--danger" disabled={tiers.length <= 1} onClick={() => onChange(tiers.filter((_, j) => j !== i))} title="Remove this level" aria-label={`Remove level ${i + 1}`}>
@@ -439,9 +479,13 @@ function LevelsEditor({ tiers, onChange }: { tiers: RepTier[]; onChange: (tiers:
           </button>
         </div>
       ))}
-      <button type="button" className="gb-rep-level-add" disabled={tiers.length >= 21 || top >= MAX_STANDING} onClick={() => onChange([...tiers, { from: Math.min(MAX_STANDING, top + 1), label: '' }])}>
+      <button type="button" className="gb-rep-level-add" disabled={tiers.length >= 21 || highestLevel >= max} onClick={() => onChange([...tiers, { from: Math.min(max, highestLevel + 1), label: '' }])}>
         + Add a level
       </button>
+      <label className="gb-rep-level gb-rep-level-top">
+        <NumField className="gb-input gb-rep-level-from" min={-REP_LIMIT} max={REP_LIMIT} step={1} value={max} aria-label="Highest standing" onChange={(n) => onTop(Math.round(n))} />
+        <span>Highest standing (the lowest is where the lowest level starts)</span>
+      </label>
     </div>
   )
 }
