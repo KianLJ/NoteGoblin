@@ -7,6 +7,18 @@ export interface ChangelogEntry {
 /** Newest first. Add a new entry here whenever package.json's version is bumped — VersionBadge/Changelog render straight from this list, so a future release just means a new entry at the top. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.24.6',
+    title: 'Made for fingers',
+    highlights: [
+      'Pinch to zoom and two fingers to pan on the battle map and the world map',
+      'Drag notes, initiative, tabs and props by touch: hold, then move',
+      'Number boxes can be cleared and take minus numbers, so reputation levels can go below zero',
+      'Reputation levels can run over a range of your own, like 0 to 100, and long change lists fold away',
+      'The goblin remembers your chat for each campaign and each character',
+      'On iPad and iPhone the Format button stays clear of the keyboard bar, and menus that pop out aren’t cut off'
+    ]
+  },
+  {
     version: '0.24.5',
     title: 'Classic, caught up',
     highlights: [

@@ -53,6 +53,29 @@ export interface WhatsNewPost {
 /** Newest first. Each version's post shows once you're running that version (it needs a CHANGELOG entry too). */
 export const WHATS_NEW_POSTS: WhatsNewPost[] = [
   {
+    version: '0.24.6',
+    title: 'Made for fingers',
+    intro: 'Touch screens get the controls a mouse has, and reputation gets ranges of its own.',
+    sections: [
+      {
+        heading: 'Pinch and drag',
+        body: 'Pinch to zoom on the battle map and the world map, and move two fingers to pan. To drag a note, an initiative row, a tab or a prop, hold it until it’s outlined, then move it. Lift without moving to get its menu instead.'
+      },
+      {
+        heading: 'Numbers you can type',
+        body: 'Number boxes no longer snap to 0 when you clear them, so you can type a fresh number, or a minus one, on a touch keyboard.'
+      },
+      {
+        heading: 'Reputation on your own scale',
+        body: 'Custom levels set their own range: where the lowest level starts is the bottom, and the new Highest standing box is the top. The − and + buttons and the meter follow it. Under each tracker only the newest three changes show, with the rest a tap away.'
+      },
+      {
+        heading: 'The goblin remembers',
+        body: 'The goblin keeps your chat for each campaign you run and each character you play, so it’s still there after a reload. New chat clears it.'
+      }
+    ]
+  },
+  {
     version: '0.24.5',
     title: 'Classic, caught up',
     intro: 'The classic layout gets the tools the canvas has had to itself.',
