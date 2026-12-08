@@ -6,6 +6,8 @@
  * to players — see sessionHost.ts).
  */
 
+import { effectTimerText, type EffectTimer } from './effectTimers'
+
 export type InjuryLevel = 'undamaged' | 'moderate' | 'bloodied' | 'severe' | 'critical'
 
 /** Rough HP-fraction bands a player is allowed to see for an enemy, instead of exact numbers. */
@@ -58,6 +60,8 @@ export type Combatant = {
   test?: boolean
   /** Free-text condition tags (Prone, Poisoned, Concentrating, etc.) — same list shown to the DM and to players, since knowing an enemy is prone/restrained is normal tactical information, not a secret. */
   statusEffects: string[]
+  /** How long some of those effects last (see effectTimers.ts); an effect with none lasts until removed. Missing in fights saved before timers. */
+  effectTimers?: EffectTimer[]
   /** kind 'player' only, and only once currentHp <= 0 — SRD death saving throws. Cleared (set back to null) once currentHp rises back above 0. */
   deathSaves: DeathSaves | null
   /** Optional dismemberment flavor tags ("Left Arm Severed", "Beheaded", etc.) — see InitiativeState.dismembermentEnabled. Visible to players the same way statusEffects is, since a severed limb is as much normal tactical/narrative information as being prone. */
@@ -162,6 +166,8 @@ export interface PlayerVisibleCombatant {
   /** Armour class — only for the party (players and the party's vehicle). */
   ac: number | null
   statusEffects: string[]
+  /** How long a timed effect has left, in words ("2 rounds left"), by effect. Missing when none are timed. */
+  effectTimes?: Record<string, string>
   dismemberments: string[]
   /** Only ever populated for the viewer's own combatant, and only when the DM hasn't made death saves private — see InitiativeState.deathSavesPrivate. */
   deathSaves: DeathSaves | null
@@ -181,6 +187,11 @@ function shuffle<T>(items: T[]): T[] {
     ;[result[i], result[j]] = [result[j], result[i]]
   }
   return result
+}
+
+/** A combatant's timed effects in words, by effect (see PlayerVisibleCombatant.effectTimes). */
+export function effectTimes(c: Combatant, nameOf: (id: string) => string | undefined): Record<string, string> {
+  return Object.fromEntries((c.effectTimers ?? []).filter((t) => c.statusEffects.includes(t.effect)).map((t) => [t.effect, effectTimerText(t, c.id, nameOf)]))
 }
 
 export function sanitizeForPlayer(state: InitiativeState, viewerUserId: string): PlayerVisibleInitiativeState {
@@ -238,6 +249,7 @@ export function sanitizeForPlayer(state: InitiativeState, viewerUserId: string):
         ...(c.kind === 'vehicle' && c.party && c.vehicleId ? { vehicleId: c.vehicleId } : {}),
         ac: known ? c.ac : null,
         statusEffects: c.statusEffects,
+        ...(c.effectTimers?.length ? { effectTimes: effectTimes(c, (id) => display.find((x) => x.id === id)?.name) } : {}),
         dismemberments: c.dismemberments,
         deathSaves: isSelf && !state.deathSavesPrivate ? c.deathSaves : null
       }
