@@ -37,6 +37,8 @@ import { ArrowLeftIcon, ArrowRightIcon, IconLabel, MinusIcon, PlusIcon, UndoIcon
 import { useEncounter } from '../combat/encounterStore'
 import { vehicleName, type TrackedVehicle } from '@shared/vehicles'
 import { NumField } from '../../ui/NumField'
+import { playerHpChange } from '../combat/CombatPanels'
+import { DamageFromRollBar, applyPickedRoll, pickedRollText, usePickedRoll } from '../dice/damageFromRoll'
 
 interface InitiativeTrackerProps {
   sessionId: string | null
@@ -323,6 +325,8 @@ export function InitiativeTracker({
   const allMonstersForQuickAdd = useMemo(() => [...everyMonster].sort((a, b) => a.name.localeCompare(b.name)), [everyMonster])
 
   const ordered = sortedByInitiative(state.combatants)
+  // A roll picked from the roll log: clicking someone's row applies it (see dice/damageFromRoll.tsx).
+  const pickedRoll = usePickedRoll()
   const inCombat = state.turnIndex >= 0
 
   function patch(fields: Partial<InitiativeState>): void {
@@ -462,7 +466,11 @@ export function InitiativeTracker({
     // A vehicle shrugs off a hit under its damage threshold, and can't be repaired past full.
     if (kind === 'damage' && c.kind === 'vehicle' && c.damageThreshold && amount < c.damageThreshold) return
     pushHistory()
-    const next = kind === 'damage' ? Math.max(0, c.currentHp - amount) : c.kind === 'vehicle' ? Math.min(c.maxHp, c.currentHp + amount) : c.currentHp + amount
+    // A party member's comes off their sheet's temporary hit points first.
+    const sheet = c.kind === 'player' && c.userId ? playerCharacters.get(c.userId) : undefined
+    const next = sheet && c.userId
+      ? playerHpChange(c.userId, sheet.tempHp ?? 0, c.currentHp, c.maxHp, amount, kind)
+      : kind === 'damage' ? Math.max(0, c.currentHp - amount) : c.kind === 'vehicle' ? Math.min(c.maxHp, c.currentHp + amount) : c.currentHp + amount
     setCombatantHp(id, next)
     if (c.kind === 'vehicle' && c.vehicleId) onVehicleHp?.(c.vehicleId, next)
 
@@ -623,6 +631,8 @@ export function InitiativeTracker({
             </div>
           )}
 
+          <DamageFromRollBar sessionId={sessionId} combatants={state.combatants} monsters={allMonstersForQuickAdd} />
+
           <div className="it-list">
             {ordered.map((c, i) => {
               const isTurn = inCombat && i === state.turnIndex
@@ -756,6 +766,10 @@ export function InitiativeTracker({
                       <DeathSaveRow label="Saves" count={c.deathSaves.successes} color="var(--success)" onChange={(delta) => bumpDeathSave(c.id, 'successes', delta)} />
                       <DeathSaveRow label="Fails" count={c.deathSaves.failures} color="var(--danger)" onChange={(delta) => bumpDeathSave(c.id, 'failures', delta)} />
                     </div>
+                  )}
+
+                  {pickedRoll && (
+                    <button type="button" className="it-apply" onClick={() => applyPickedRoll(c, (x, amount, kind) => applyDamageOrHeal(x.id, amount, kind))} title={`${c.name}: ${pickedRollText(pickedRoll)}`} aria-label={`${c.name}: ${pickedRollText(pickedRoll)}`} />
                   )}
 
                   {dismemberPromptRendered && lastDismemberPrompt?.combatantId === c.id && (
