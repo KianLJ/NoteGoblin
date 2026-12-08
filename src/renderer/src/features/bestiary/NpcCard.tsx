@@ -1,5 +1,5 @@
 import { useState, type CSSProperties } from 'react'
-import { RACES } from '@shared/dnd5e'
+import { usePickerContent } from '../content/pickerContent'
 import { fillFromGoblin, updateNpc, useNpcs, type Npc, type NpcDraft } from '../../data/npcs'
 import { generateNpcName } from '../../data/npcNames'
 import { OPEN_NOTE_TITLE_EVENT } from '../campaigns/CodexItemPicker'
@@ -175,6 +175,9 @@ function FillItIn({ draft, onChange }: { draft: NpcDraft; onChange: (draft: NpcD
 export function NpcEditor({ draft, onChange, onSave, onCancel }: { draft: NpcDraft; onChange: (draft: NpcDraft) => void; onSave: () => void; onCancel: () => void }): JSX.Element {
   // Typed as written (commas and all); saved as a list of titles.
   const [linksText, setLinksText] = useState(() => (draft.links ?? []).join(', '))
+  // The SRD's species and your homebrew ones; an NPC saved with one that's since gone keeps it in the list.
+  const species = usePickerContent().races.map((r) => r.name)
+  const speciesShown = species.includes(draft.race) || !draft.race ? species : [draft.race, ...species]
   function patch(fields: Partial<NpcDraft>): void {
     onChange({ ...draft, ...fields })
   }
@@ -214,9 +217,9 @@ export function NpcEditor({ draft, onChange, onSave, onCancel }: { draft: NpcDra
             </button>
           </div>
           <select className="gb-input cx-select" value={draft.race} onChange={(e) => patch({ race: e.target.value })}>
-            {RACES.map((r) => (
-              <option key={r.id} value={r.name}>
-                {r.name}
+            {speciesShown.map((name) => (
+              <option key={name} value={name}>
+                {name}
               </option>
             ))}
           </select>

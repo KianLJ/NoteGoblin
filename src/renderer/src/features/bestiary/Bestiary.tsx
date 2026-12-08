@@ -21,6 +21,7 @@ import {
   removeCustomEntitySfx
 } from '../audio/customEntitySfxStore'
 import { RACES } from '@shared/dnd5e'
+import { usePickerContent } from '../content/pickerContent'
 import { codexEntries, type CodexEntry } from '@shared/content/codexContent'
 import { HomebrewDetail } from './HomebrewDetail'
 import { WORKSHOP_SECTIONS } from '@shared/content/workshop'
@@ -73,6 +74,8 @@ function toTitleCase(s: string): string {
  * network needed for any of it.
  */
 export function Bestiary({ onClose, onPick, hideMonsters, sessionId = null, embedded = false, onAddToCanvas }: BestiaryProps): JSX.Element {
+  // Species for the NPC filter: the SRD's and your homebrew ones.
+  const pickerRaces = usePickerContent().races
   useEffect(() => {
     void ensureCustomEntitySfxLoaded()
   }, [])
@@ -329,7 +332,7 @@ export function Bestiary({ onClose, onPick, hideMonsters, sessionId = null, embe
                 <>
                   <select className="gb-input cx-select" value={typeFilter} onChange={(e) => setTypeFilter(e.target.value)}>
                     <option value="">All races</option>
-                    {RACES.map((r) => (
+                    {pickerRaces.map((r) => (
                       <option key={r.id} value={r.name}>
                         {r.name}
                       </option>
