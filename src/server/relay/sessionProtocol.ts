@@ -30,6 +30,7 @@ export type RequestKind =
   | 'vehicles.get'
   | 'quests.get'
   | 'stash.get'
+  | 'sessionLogs.get'
   | 'reputation.get'
   | 'worldMap.get'
   | 'worldMap.image'

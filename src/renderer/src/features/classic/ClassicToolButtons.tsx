@@ -3,7 +3,7 @@ import { TOOL_META, type ToolKind } from '@shared/canvasTools'
 import { TOOL_ICONS } from '../canvas/toolIcons'
 
 /** The canvas tools the classic screens have no sidebar tab for, opened from header buttons instead. */
-export type ClassicToolKind = Extract<ToolKind, 'quests' | 'reputation' | 'worldmap' | 'timer' | 'browser'>
+export type ClassicToolKind = Extract<ToolKind, 'quests' | 'reputation' | 'worldmap' | 'sessionlog' | 'timer' | 'browser'>
 
 const openers = new Set<(kind: ClassicToolKind) => void>()
 

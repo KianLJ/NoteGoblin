@@ -11,6 +11,7 @@ import type { BoardActor, BoardChange, CampaignBoards } from './boards'
 import type { CampaignVehicles } from './vehicles'
 import type { CampaignQuests } from './quests'
 import type { CampaignStash, StashChange } from './stash'
+import type { SessionLog } from './sessionLog'
 import type { CampaignReputation } from './reputation'
 import type { CampaignMaps } from './worldMap'
 import type { BattleLibrary, BattleMap, PlayerBattleMap } from './battleMap'
@@ -462,6 +463,10 @@ export interface AppApi {
   stash: {
     get: (campaignId: string, sessionId?: string) => Promise<ApiResult<CampaignStash>>
     change: (campaignId: string, change: StashChange, sessionId?: string) => Promise<ApiResult<CampaignStash>>
+  }
+  /** The session log (shared/sessionLog.ts): the DM's app writes it while hosting; a player reads the shared part and their own dice. */
+  sessionLogs: {
+    get: (campaignId: string, sessionId?: string) => Promise<ApiResult<SessionLog[]>>
   }
   quests: {
     get: (campaignId: string, sessionId?: string) => Promise<ApiResult<CampaignQuests>>

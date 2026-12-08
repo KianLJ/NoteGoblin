@@ -49,6 +49,8 @@ export interface DiceRollLogEntry {
   dc?: number | null
   /** An attack roll's lowest critical-hit face when it's below 20 (Improved Critical, a homebrew Critical Shot); absent means only a natural 20 crits. */
   critOn?: number
+  /** A damage roll (a weapon's or spell's damage dice): the session log adds its total to the roller's damage dealt. */
+  damage?: boolean
 }
 
 /** Whether a kept d20 face is a critical hit for this roll — a natural 20, or at least its lowered crit threshold. */

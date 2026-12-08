@@ -85,9 +85,12 @@ export function performRoll(
   modifier: number,
   isPrivate: boolean,
   /** Skips the log's own roll sound — for RollAnimationOverlay.tsx's pending-damage flow, which plays its own confirmation sound timed to the reveal animation instead of the instant the roll actually resolves. */
-  silent?: boolean
+  silent?: boolean,
+  /** A damage roll's label, carried in the entry everyone gets (it's marked a damage roll for the session log). */
+  damageLabel?: string
 ): DiceRollLogEntry {
   const entry = buildRollEntry(rollerId, rollerName, groups, modifier, isPrivate)
+  if (damageLabel !== undefined) Object.assign(entry, { label: damageLabel, damage: true })
   appendToLog(entry, silent)
   if (sessionId) void window.goblin.dice.broadcast(sessionId, redactRollForBroadcast(entry))
   return entry

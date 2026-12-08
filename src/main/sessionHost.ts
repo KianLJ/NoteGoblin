@@ -48,6 +48,7 @@ import { canStand, hiddenCombatantIds, IMAGE_REF, imageIdOf, isFogged, mapForPla
 import { canReach, visionActive } from '@shared/vision'
 import type { DiceRollLogEntry } from '@shared/dice'
 import type { LiveSceneState } from '@shared/sessionDeck'
+import { endSessionLog, logCharacter, logInitiative, logJoin, logLeave, logRoll, logScene, newSessionLog, sessionLogHasContent, type SessionLog } from '@shared/sessionLog'
 
 /**
  * DM side of a hosted session — like-for-like replacement of hostServer.ts's
@@ -116,7 +117,55 @@ export function startSessionHost(
   dmWindow = window
   hostToken = relayToken
   hostUsername = relayUsername
+  startSessionLogs()
   return connectHost(uuid(), false)
+}
+
+// --- The session log (shared/sessionLog.ts) ----------------------------------
+// Each campaign played this hosting gets a log, kept here as it happens and written to the database now and then
+// (every write marks the campaign changed for sync, so not on every roll) and when hosting ends.
+const sessionLogs = new Map<string, SessionLog>()
+let hostingStartedAt = ''
+let logSaveTimer: NodeJS.Timeout | null = null
+
+function startSessionLogs(): void {
+  sessionLogs.clear()
+  hostingStartedAt = new Date().toISOString()
+  try {
+    campaignService.closeOpenSessionLogs(getHostDb(app.getPath('userData')))
+  } catch (err) {
+    console.error('Could not close off earlier session logs', err)
+  }
+}
+
+/** The campaign the DM's table is on: the one they have open, or the active one. */
+function tableCampaignId(): string | null {
+  return dmSubscribedCampaignId ?? new CampaignRepo(getHostDb(app.getPath('userData'))).getActiveCampaignId()
+}
+
+function noteInLog(campaignId: string | null | undefined, change: (log: SessionLog, at: string) => void): void {
+  if (!campaignId || !currentSessionId) return
+  const at = new Date().toISOString()
+  let log = sessionLogs.get(campaignId)
+  // The first campaign's session starts when hosting did; one the DM switches to later, from then.
+  if (!log) sessionLogs.set(campaignId, (log = newSessionLog(uuid(), sessionLogs.size ? at : hostingStartedAt)))
+  change(log, at)
+  logSaveTimer ??= setTimeout(() => saveSessionLogs(false), 30_000)
+}
+
+function saveSessionLogs(ended: boolean): void {
+  if (logSaveTimer) clearTimeout(logSaveTimer)
+  logSaveTimer = null
+  try {
+    const db = getHostDb(app.getPath('userData'))
+    for (const [campaignId, log] of sessionLogs) {
+      if (!sessionLogHasContent(log)) continue
+      campaignService.saveSessionLog(db, campaignId, log)
+      if (ended && dmWindow && !dmWindow.isDestroyed()) dmWindow.webContents.send('ws:campaign-changed', { sessionId: null, campaignId })
+    }
+  } catch (err) {
+    console.error('Could not save the session log', err)
+  }
 }
 
 /**
@@ -191,6 +240,10 @@ function scheduleReconnect(sessionId: string): void {
 }
 
 function endHosting(): void {
+  const at = new Date().toISOString()
+  for (const log of sessionLogs.values()) endSessionLog(log, at)
+  saveSessionLogs(true)
+  sessionLogs.clear()
   music = { trackId: null, volume: null, custom: null }
   ambient.clear()
   lastInitiative = null
@@ -322,6 +375,7 @@ let lastInitiative: InitiativeState | null = null
 
 export function broadcastInitiative(state: InitiativeState): void {
   lastInitiative = state
+  noteInLog(tableCampaignId(), (log, at) => logInitiative(log, state, at))
   for (const p of players.values()) {
     const frame: InitiativeFrame = { type: 'initiative', state: sanitizeForPlayer(state, p.userId) }
     sendToRelay(p.userId, frame)
@@ -449,6 +503,9 @@ export function pushCharacterHp(targetUserId: string, hp: SheetFromFight): void 
  */
 export function broadcastDiceRoll(roll: DiceRollLogEntry, excludeUserId?: string): void {
   const frame: DiceRollFrame = { type: 'dice-roll', roll }
+  // A player's roll is theirs by who sent it (not what it says); the DM's own has no one to exclude.
+  const rollerId = excludeUserId ?? roll.rollerId
+  noteInLog(excludeUserId ? players.get(excludeUserId)?.campaignId : tableCampaignId(), (log, at) => logRoll(log, { ...roll, rollerId }, at))
   for (const p of players.values()) {
     if (p.userId !== excludeUserId) sendToRelay(p.userId, frame)
   }
@@ -568,6 +625,7 @@ function broadcastSceneChangedFor(campaignId: string, deckId: string | null, sce
 export function startPresentingDeck(campaignId: string, deckId: string): void {
   liveScene = { campaignId, deckId, sceneIndex: 0 }
   broadcastSceneChangedFor(campaignId, deckId, 0)
+  logLiveScene()
 }
 
 /** DM-only — moves the live cursor to `sceneIndex` within whatever deck is currently being presented. A no-op if nothing is currently live (e.g. a stray click after the DM already stopped presenting). */
@@ -575,6 +633,14 @@ export function setLiveScene(sceneIndex: number): void {
   if (!liveScene) return
   liveScene = { ...liveScene, sceneIndex }
   broadcastSceneChangedFor(liveScene.campaignId, liveScene.deckId, sceneIndex)
+  logLiveScene()
+}
+
+function logLiveScene(): void {
+  const scene = liveScene
+  if (!scene) return
+  const title = campaignService.sessionDeckTitle(getHostDb(app.getPath('userData')), scene.deckId)
+  noteInLog(scene.campaignId, (log, at) => logScene(log, scene.deckId, title, scene.sceneIndex, at))
 }
 
 /** DM-only — ends the live presentation; every connected player's "DM has moved on" cue clears since there's no longer a live scene to be behind on. */
@@ -673,6 +739,7 @@ function handleFrame(raw: WebSocket.RawData): void {
   if (msg.type === 'player-disconnected' && typeof msg.userId === 'string') {
     const p = players.get(msg.userId)
     players.delete(msg.userId)
+    noteInLog(p?.campaignId, (log, at) => logLeave(log, msg.userId as string, at))
     if (p?.campaignId) broadcastPresence(p.campaignId)
     if (dmWindow) dmWindow.webContents.send('ws:player-character', { userId: msg.userId, character: null })
     return
@@ -837,6 +904,8 @@ async function dispatch(userId: string, username: string, frame: RequestFrame): 
       return { reqId: frame.reqId, ok: true, data: undefined }
     }
     // Anyone at the table changes the party stash, one change at a time.
+    case 'sessionLogs.get':
+      return fromService(frame.reqId, campaignService.getSessionLogs(db, str('campaignId'), userId))
     case 'stash.get':
       return fromService(frame.reqId, campaignService.getStash(db, str('campaignId'), userId))
     case 'stash.change': {
@@ -880,6 +949,11 @@ async function dispatch(userId: string, username: string, frame: RequestFrame): 
         if (nextCampaignId && liveScene?.campaignId === nextCampaignId && campaignService.markSceneSeen(db, nextCampaignId, liveScene.deckId, liveScene.sceneIndex, [userId])) broadcastCampaignChanged(nextCampaignId)
         if (previous) broadcastPresence(previous)
         if (nextCampaignId) broadcastPresence(nextCampaignId)
+        // shortcut: someone who left while the DM's connection was down stays at the table in the log until hosting ends.
+        if (previous !== nextCampaignId) {
+          noteInLog(previous, (log, at) => logLeave(log, userId, at))
+          noteInLog(nextCampaignId, (log, at) => logJoin(log, userId, username, player.characterName, at))
+        }
         // Arriving (or back after a dropped connection): anything sent while they weren't here didn't reach them.
         if (nextCampaignId && previous !== nextCampaignId) catchUp(userId, nextCampaignId)
       }
@@ -890,6 +964,7 @@ async function dispatch(userId: string, username: string, frame: RequestFrame): 
       if (player) {
         player.characterName = str('characterName') || null
         if (player.campaignId) broadcastPresence(player.campaignId)
+        noteInLog(player.campaignId, (log) => logCharacter(log, userId, player.characterName))
       }
       return { reqId: frame.reqId, ok: true, data: undefined }
     }
