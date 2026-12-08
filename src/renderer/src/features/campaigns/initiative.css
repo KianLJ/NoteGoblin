@@ -330,6 +330,13 @@
   border-color: color-mix(in srgb, var(--danger) 50%, transparent);
   color: var(--danger);
 }
+.it-effect-timer {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
 .it-add-status-wrap {
   position: relative;
 }

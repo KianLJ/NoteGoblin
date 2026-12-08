@@ -33,6 +33,7 @@ import { contentPackSchema } from '@shared/content/schema'
 import { SoundBoardPanel } from '../features/audio/SoundBoardPanel'
 import { CharacterCreator } from '../features/player/creator/CharacterCreator'
 import { InitiativeTracker } from '../features/campaigns/InitiativeTracker'
+import { UndoToast } from '../ui/UndoToast'
 import { useVehicles } from '../features/vehicles/useVehicles'
 import { PlayerCombatView } from '../features/combat/PlayerCombatView'
 import { useBattleMapSync } from '../features/combat/useBattleMapSync'
@@ -137,6 +138,7 @@ function TrackerPreview(): JSX.Element {
           onVehicleHp={(id, hp) => void vehicles.save({ vehicles: vehicles.doc.vehicles.map((v) => (v.id === id ? { ...v, hp } : v)) })}
         />
       </div>
+      <UndoToast />
     </div>
   )
 }

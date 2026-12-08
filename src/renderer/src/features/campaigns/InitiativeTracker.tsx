@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import type { CharacterSheet } from '@shared/ipc'
 import { exhaustionEffectsDescription, abilityModifier } from '@shared/dnd5e'
 import { deriveSheet } from '@shared/content/sheet'
@@ -33,7 +33,9 @@ import type { BestiaryMonster } from '../../data/bestiary'
 import { Button } from '../../ui/Button'
 import { playTurnFlowSfx, playMonsterSfx } from '../audio/sfxBoardEngine'
 import { playSfx } from '../audio/soundEffects'
-import { ArrowLeftIcon, ArrowRightIcon, IconLabel, MinusIcon, PlusIcon, UndoIcon, XIcon } from '../../ui/icons'
+import { ArrowLeftIcon, ArrowRightIcon, ClockIcon, IconLabel, MinusIcon, PlusIcon, UndoIcon, XIcon } from '../../ui/icons'
+import { offerUndo } from '../../ui/undo'
+import { effectTimerText, makeEffectTimer, tickEffectTimers, withEffectTimer, type EffectDuration, type WornOff } from '@shared/effectTimers'
 import { useEncounter } from '../combat/encounterStore'
 import { vehicleName, type TrackedVehicle } from '@shared/vehicles'
 import { NumField } from '../../ui/NumField'
@@ -367,19 +369,41 @@ export function InitiativeTracker({
     else if (resultingCount !== null) playTurnFlowSfx('Death Save Tick', sessionId)
   }
 
-  function addStatusEffect(id: string, effect: string): void {
+  function addStatusEffect(id: string, effect: string, duration: EffectDuration = { kind: 'untilRemoved' }): void {
     if (!effect.trim()) return
     pushHistory()
+    const timer = makeEffectTimer(effect, id, duration, inCombat ? ordered[state.turnIndex]?.id : undefined)
     patch({
       combatants: state.combatants.map((c) =>
-        c.id === id && !c.statusEffects.includes(effect) ? { ...c, statusEffects: [...c.statusEffects, effect] } : c
+        c.id === id && !c.statusEffects.includes(effect)
+          ? { ...c, statusEffects: [...c.statusEffects, effect], effectTimers: withEffectTimer(c.effectTimers, effect, timer) }
+          : c
       )
     })
   }
 
   function removeStatusEffect(id: string, effect: string): void {
     pushHistory()
-    patch({ combatants: state.combatants.map((c) => (c.id === id ? { ...c, statusEffects: c.statusEffects.filter((e) => e !== effect) } : c)) })
+    patch({
+      combatants: state.combatants.map((c) =>
+        c.id === id ? { ...c, statusEffects: c.statusEffects.filter((e) => e !== effect), effectTimers: withEffectTimer(c.effectTimers, effect, null) } : c
+      )
+    })
+  }
+
+  /** "Stunned on Goblin wore off", with Undo to put it back (until removed) in case the DM wasn't done with it. */
+  function announceWornOff(wornOff: WornOff[]): void {
+    if (!wornOff.length) return
+    const label = wornOff.map((w) => `${w.effect} on ${w.name}`).join(', ') + ' wore off'
+    offerUndo(label, () =>
+      setState((prev) => ({
+        ...prev,
+        combatants: prev.combatants.map((c) => {
+          const back = wornOff.filter((w) => w.combatantId === c.id && !c.statusEffects.includes(w.effect)).map((w) => w.effect)
+          return back.length ? { ...c, statusEffects: [...c.statusEffects, ...back] } : c
+        })
+      }))
+    )
   }
 
   /**
@@ -516,8 +540,10 @@ export function InitiativeTracker({
     if (ordered.length === 0) return
     const next = state.turnIndex + 1
     const wrapped = next >= ordered.length
-    if (wrapped) patch({ turnIndex: 0, round: state.round + 1 })
-    else patch({ turnIndex: next })
+    const turn = wrapped ? { turnIndex: 0, round: state.round + 1 } : { turnIndex: next }
+    const ticked = tickEffectTimers(state, ordered[state.turnIndex]?.id, ordered[wrapped ? 0 : next]?.id)
+    setState({ ...ticked.state, ...turn })
+    announceWornOff(ticked.wornOff)
     playTurnFlowSfx('Turn Change', sessionId)
     announceTurnSfx(wrapped ? 0 : next)
   }
@@ -525,8 +551,9 @@ export function InitiativeTracker({
   function prevTurn(): void {
     if (ordered.length === 0) return
     const prev = state.turnIndex - 1
-    if (prev < 0) patch({ turnIndex: ordered.length - 1, round: Math.max(1, state.round - 1) })
-    else patch({ turnIndex: prev })
+    const turn = prev < 0 ? { turnIndex: ordered.length - 1, round: Math.max(1, state.round - 1) } : { turnIndex: prev }
+    // Winds timers back a turn; anything that already wore off stays off (its notice offered to put it back).
+    setState({ ...tickEffectTimers(state, ordered[turn.turnIndex]?.id, ordered[state.turnIndex]?.id, 1).state, ...turn })
   }
 
   function endCombat(): void {
@@ -717,18 +744,32 @@ export function InitiativeTracker({
                           {exhaustionLevel}
                         </span>
                       )}
-                      {c.statusEffects.map((effect) => (
-                        <FadeOutBadge key={effect} onRemove={() => removeStatusEffect(c.id, effect)}>
-                          {effect}
-                        </FadeOutBadge>
-                      ))}
+                      {c.statusEffects.map((effect) => {
+                        const timer = c.effectTimers?.find((t) => t.effect === effect)
+                        return (
+                          <FadeOutBadge key={effect} onRemove={() => removeStatusEffect(c.id, effect)}>
+                            {effect}
+                            {timer && (
+                              <span className="it-effect-timer" title={`${effect}: ${effectTimerText(timer, c.id, (id) => state.combatants.find((x) => x.id === id)?.name)}`}>
+                                <ClockIcon size={9} />
+                                {timer.rounds && timer.turns}
+                              </span>
+                            )}
+                          </FadeOutBadge>
+                        )
+                      })}
                       {c.dismemberments.map((tag) => (
                         <FadeOutBadge key={tag} className="it-tag it-tag--wound" onRemove={() => removeDismemberment(c.id, tag)}>
                           <WoundIcon size={10} />
                           {tag}
                         </FadeOutBadge>
                       ))}
-                      <AddStatusEffectControl options={STATUS_EFFECT_PRESETS.filter((s) => !c.statusEffects.includes(s))} onAdd={(effect) => addStatusEffect(c.id, effect)} />
+                      <AddStatusEffectControl
+                        options={STATUS_EFFECT_PRESETS.filter((s) => !c.statusEffects.includes(s))}
+                        targetName={c.name}
+                        others={ordered.filter((x) => x.id !== c.id)}
+                        onAdd={(effect, duration) => addStatusEffect(c.id, effect, duration)}
+                      />
                     </div>
                   </div>
 
@@ -1563,13 +1604,42 @@ function FadeOutBadge({ children, color, className = 'gb-badge', onRemove }: { c
   )
 }
 
-/** A single "+" card that opens the full status-effect list on click, instead of a row of always-visible quick-toggle chips — closes on picking one, on Escape, or on an outside click. */
-function AddStatusEffectControl({ options, onAdd }: { options: string[]; onAdd: (effect: string) => void }): JSX.Element {
+const STATUS_MENU_ITEM: CSSProperties = {
+  background: 'none',
+  border: 'none',
+  color: 'var(--text-primary)',
+  cursor: 'pointer',
+  fontSize: 11,
+  textAlign: 'left',
+  padding: '3px 6px',
+  borderRadius: 'var(--radius-sm)'
+}
+
+/** A single "+" card that opens the full status-effect list on click, instead of a row of always-visible quick-toggle chips. Picking one then asks how long it lasts; closes on picking that, on Escape, or on an outside click. */
+function AddStatusEffectControl({
+  options,
+  targetName,
+  others,
+  onAdd
+}: {
+  options: string[]
+  targetName: string
+  /** Everyone else in the fight, in turn order, for "until the start of X's next turn". */
+  others: Combatant[]
+  onAdd: (effect: string, duration: EffectDuration) => void
+}): JSX.Element {
   const [open, setOpen] = useState(false)
+  const [picked, setPicked] = useState<string | null>(null)
+  const [rounds, setRounds] = useState(1)
   const wrapperRef = useRef<HTMLDivElement>(null)
   const { rendered, closing } = useMountAnimation(open)
+  const add = (duration: EffectDuration): void => {
+    if (picked) onAdd(picked, duration)
+    setOpen(false)
+  }
 
   useEffect(() => {
+    if (!open) setPicked(null)
     if (!open) return
     function handleClickOutside(e: MouseEvent): void {
       if (wrapperRef.current && !wrapperRef.current.contains(e.target as Node)) setOpen(false)
@@ -1602,28 +1672,41 @@ function AddStatusEffectControl({ options, onAdd }: { options: string[]; onAdd: 
             minWidth: 120
           }}
         >
-          {options.length === 0 ? (
+          {picked ? (
+            <>
+              <span style={{ fontSize: 11, color: 'var(--text-muted)', padding: '2px 6px', whiteSpace: 'nowrap' }}>
+                How long is {targetName} {picked.toLowerCase()}?
+              </span>
+              <button type="button" style={STATUS_MENU_ITEM} onClick={() => add({ kind: 'untilRemoved' })}>
+                Until removed
+              </button>
+              <span style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '1px 6px' }}>
+                <NumField className="gb-input" value={rounds} min={1} max={999} onChange={setRounds} aria-label="Rounds" style={{ width: 44, fontSize: 11, padding: '1px 4px' }} />
+                <button type="button" style={{ ...STATUS_MENU_ITEM, padding: '3px 2px' }} onClick={() => add({ kind: 'rounds', rounds })}>
+                  {rounds === 1 ? 'round' : 'rounds'}
+                </button>
+              </span>
+              <button type="button" style={STATUS_MENU_ITEM} onClick={() => add({ kind: 'endOfNextTurn' })}>
+                Until the end of its next turn
+              </button>
+              <button type="button" style={STATUS_MENU_ITEM} onClick={() => add({ kind: 'rounds', rounds: 10 })}>
+                1 minute (10 rounds)
+              </button>
+              <button type="button" style={STATUS_MENU_ITEM} onClick={() => add({ kind: 'rounds', rounds: 100 })}>
+                10 minutes (100 rounds)
+              </button>
+              {others.length > 0 && <span style={{ fontSize: 11, color: 'var(--text-muted)', padding: '4px 6px 0' }}>Until the start of the next turn of</span>}
+              {others.map((o) => (
+                <button key={o.id} type="button" style={STATUS_MENU_ITEM} onClick={() => add({ kind: 'startOfNextTurn', whoId: o.id })}>
+                  {o.name}
+                </button>
+              ))}
+            </>
+          ) : options.length === 0 ? (
             <span style={{ fontSize: 11, color: 'var(--text-muted)', padding: '2px 6px' }}>All applied</span>
           ) : (
             options.map((s) => (
-              <button
-                key={s}
-                type="button"
-                onClick={() => {
-                  onAdd(s)
-                  setOpen(false)
-                }}
-                style={{
-                  background: 'none',
-                  border: 'none',
-                  color: 'var(--text-primary)',
-                  cursor: 'pointer',
-                  fontSize: 11,
-                  textAlign: 'left',
-                  padding: '3px 6px',
-                  borderRadius: 'var(--radius-sm)'
-                }}
-              >
+              <button key={s} type="button" onClick={() => setPicked(s)} style={STATUS_MENU_ITEM}>
                 {s}
               </button>
             ))

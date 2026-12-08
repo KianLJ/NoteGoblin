@@ -121,7 +121,7 @@ export function PlayerInitiativeView({ sessionId }: PlayerInitiativeViewProps): 
             <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginTop: 4 }}>
               {c.statusEffects.map((effect) => (
                 <span key={effect} className="gb-badge" style={{ fontSize: 9 }}>
-                  {effect}
+                  {c.effectTimes?.[effect] ? `${effect}, ${c.effectTimes[effect]}` : effect}
                 </span>
               ))}
             </div>

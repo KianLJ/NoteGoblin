@@ -32,6 +32,16 @@ function Svg({ size = 14, style, children }: IconProps & { children: ReactNode }
   )
 }
 
+/** How long something lasts (a condition's timer). */
+export function ClockIcon(props: IconProps): JSX.Element {
+  return (
+    <Svg {...props}>
+      <circle cx="8" cy="8" r="6" />
+      <path d="M8 5v3l2 1.5" />
+    </Svg>
+  )
+}
+
 /** Remove / delete / close a row. */
 export function XIcon(props: IconProps): JSX.Element {
   return (
