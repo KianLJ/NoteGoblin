@@ -1,4 +1,5 @@
 import { diceGroups } from './dice'
+import { abilityModifier } from './dnd5e'
 
 /**
  * Turns the roll-worthy bits of a rendered statblock into roll buttons: an
@@ -55,6 +56,13 @@ const BONUS = /([A-Z][a-z]+(?: (?:of|[A-Z][a-z]+))*) ([+−–-]\d+)/g
 /** "Dex +5, Wis +3" — each a saving throw. */
 export function markSaves(html: string): string {
   return inText(html, BONUS, (m) => rollButtonHtml(chipHtml(m[2], m[1], false), { kind: 'check', label: `${m[1]} Save`, modifier: signed(m[2]) }))
+}
+
+/** A monster's saving throw bonus for an ability ("dex"): from its saves line ("Dex +5" or "Dexterity +5") when listed, else its score's modifier (0 without one). */
+export function monsterSaveBonus(saves: string | undefined, ability: string, score: string | undefined): number {
+  for (const m of (saves ?? '').matchAll(BONUS)) if (m[1].slice(0, 3).toLowerCase() === ability) return signed(m[2])
+  const n = parseInt(score ?? '', 10)
+  return Number.isNaN(n) ? 0 : abilityModifier(n)
 }
 
 /** "Perception +4, Sleight of Hand +6" — each a skill check. */

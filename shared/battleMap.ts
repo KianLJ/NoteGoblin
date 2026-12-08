@@ -421,6 +421,35 @@ export function templateLabel(t: MapTemplate): string {
   return `${t.sizeFt} ft ${t.kind}`
 }
 
+/** Whether a point (in squares) is inside a spell area, drawn as BattleMapView's Template draws it: a cone as wide as it is long at its far end, a line 5 ft wide. Its edge counts as inside. */
+export function inTemplate(t: MapTemplate, feetPerCell: number, p: Pt): boolean {
+  const L = t.sizeFt / feetPerCell
+  const e = 1e-9
+  const dx = p.x - t.origin.x
+  const dy = p.y - t.origin.y
+  if (t.kind === 'sphere') return Math.hypot(dx, dy) <= L + e
+  if (t.kind === 'cube') {
+    const sx = Math.sign(t.toward.x - t.origin.x) || 1
+    const sy = Math.sign(t.toward.y - t.origin.y) || 1
+    return dx * sx >= -e && dx * sx <= L + e && dy * sy >= -e && dy * sy <= L + e
+  }
+  const ang = Math.atan2(t.toward.y - t.origin.y, t.toward.x - t.origin.x)
+  const along = dx * Math.cos(ang) + dy * Math.sin(ang)
+  const across = Math.abs(-dx * Math.sin(ang) + dy * Math.cos(ang))
+  if (along < -e || along > L + e) return false
+  return across <= (t.kind === 'line' ? 5 / feetPerCell / 2 : along / 2) + e
+}
+
+/** The tokens a spell area covers: each with the centre of any of its squares inside it. */
+export function tokensInTemplate(map: Pick<BattleMap, 'tokens' | 'feetPerCell'>, t: MapTemplate): string[] {
+  return Object.entries(map.tokens)
+    .filter(([, tok]) => {
+      for (let i = 0; i < tokenW(tok); i++) for (let j = 0; j < tokenH(tok); j++) if (inTemplate(t, map.feetPerCell, { x: tok.x + i + 0.5, y: tok.y + j + 0.5 })) return true
+      return false
+    })
+    .map(([id]) => id)
+}
+
 /**
  * What a player is sent of the battle map: no image (that goes separately,
  * once, see imageIdOf), and no token standing under fog — a hidden enemy's
