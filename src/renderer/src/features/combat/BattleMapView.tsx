@@ -67,6 +67,8 @@ interface Props {
   aim?: { from: string; label: string; arcs?: VehicleArc[]; reach: number | null; onPick: (targetId: string) => void; onCancel: () => void } | null
   /** The DM's settings for the selected token (hide, lock, facing, size), shown beside it. */
   tokenPopup?: (id: string) => ReactNode
+  /** More for the selected spell area, under its options (who it covers, asking for saves). */
+  shapeExtra?: (t: MapTemplate) => ReactNode
 }
 
 type Pt = { x: number; y: number }
@@ -117,7 +119,7 @@ function handlePoint(t: MapTemplate, feetPerCell: number): Pt {
   return { x: t.origin.x + Math.cos(ang) * L, y: t.origin.y + Math.sin(ang) * L }
 }
 
-export function BattleMapView({ map, onChange, combatants, turnId, selectedId, onSelect, tool, snap, onHint, viewer, wallDraw = 'wall', sight, centreRef, selectedImage = null, onSelectImage, remoteDrags = NO_DRAGS, onLiveDrag, aim = null, tokenPopup, newLight = LIGHT_PRESETS[1], marks = NO_MARKS, onMark, markAs = { by: 'DM', colour: '#e8a33d' } }: Props): JSX.Element {
+export function BattleMapView({ map, onChange, combatants, turnId, selectedId, onSelect, tool, snap, onHint, viewer, wallDraw = 'wall', sight, centreRef, selectedImage = null, onSelectImage, remoteDrags = NO_DRAGS, onLiveDrag, aim = null, tokenPopup, newLight = LIGHT_PRESETS[1], marks = NO_MARKS, onMark, markAs = { by: 'DM', colour: '#e8a33d' }, shapeExtra }: Props): JSX.Element {
   const svgRef = useRef<SVGSVGElement>(null)
   const [view, setView] = useState({ x: 40, y: 70, zoom: 1 })
   // Two fingers on a touch screen: pinch to zoom, move them together to pan.
@@ -951,7 +953,9 @@ export function BattleMapView({ map, onChange, combatants, turnId, selectedId, o
       )}
       {shape && (
         <Beside box={shapeBox(shape, map.feetPerCell)} view={view} area={size}>
-          <ShapeOptions t={shape} feetPerCell={map.feetPerCell} onChange={updateShape} onRemove={() => removeShape(shape.id)} onClose={() => setSelectedShape(null)} />
+          <ShapeOptions t={shape} feetPerCell={map.feetPerCell} onChange={updateShape} onRemove={() => removeShape(shape.id)} onClose={() => setSelectedShape(null)}>
+            {shapeExtra?.(shape)}
+          </ShapeOptions>
         </Beside>
       )}
       {wallPicked && (
@@ -1036,7 +1040,7 @@ export function BattleMapView({ map, onChange, combatants, turnId, selectedId, o
 }
 
 /** The selected shape's exact size, in steps of a square, and a way to remove it. */
-function ShapeOptions({ t, feetPerCell, onChange, onRemove, onClose }: { t: MapTemplate; feetPerCell: number; onChange: (t: MapTemplate) => void; onRemove: () => void; onClose: () => void }): JSX.Element {
+function ShapeOptions({ t, feetPerCell, onChange, onRemove, onClose, children }: { t: MapTemplate; feetPerCell: number; onChange: (t: MapTemplate) => void; onRemove: () => void; onClose: () => void; children?: ReactNode }): JSX.Element {
   const setSize = (ft: number): void => {
     if (!t.locked) onChange({ ...t, sizeFt: Math.max(feetPerCell, Math.round(ft / feetPerCell) * feetPerCell) })
   }
@@ -1074,6 +1078,7 @@ function ShapeOptions({ t, feetPerCell, onChange, onRemove, onClose }: { t: MapT
           Delete
         </button>
       </div>
+      {children}
     </div>
   )
 }

@@ -45,6 +45,7 @@ import { PropLibrary } from './PropLibrary'
 import './mapSettings.css'
 import { useMapMarks } from './useMapMarks'
 import { NumField } from '../../ui/NumField'
+import { SpellAreaSaves } from './SpellAreaSaves'
 
 interface CombatViewProps {
   /** The session the DM is hosting — rolls and turn cues go to the table. */
@@ -276,7 +277,7 @@ export function CombatView({ sessionId, campaignId, playerCharacters }: CombatVi
   }
 
   // Firing a vehicle's weapon at a target on the map.
-  const { myId } = useSheetRoller(sessionId)
+  const { myId, myName } = useSheetRoller(sessionId)
   const round = encounter.turnIndex >= 0 ? encounter.round : null
   const fire = useShipFire({ sessionId, rollerId: myId, encounter, setEncounter, map, vehicles, playerCharacters, damageCreature: (c, amount) => changeHp(c, amount, 'damage'), setHint })
   const aimView = useMemo(() => {
@@ -380,6 +381,7 @@ export function CombatView({ sessionId, campaignId, playerCharacters }: CombatVi
             remoteDrags={remoteDrags}
             onLiveDrag={sessionId ? (id, x, y) => void window.goblin.battleMap.drag(id, x, y) : undefined}
             aim={aimView}
+            shapeExtra={playAs ? undefined : (t) => <SpellAreaSaves key={t.id} t={t} map={map} combatants={encounter.combatants} sessionId={sessionId} rollerId={myId} fromDisplayName={myName} monsterOf={monsterOf} />}
             tokenPopup={playAs ? undefined : (id) => {
               const c = encounter.combatants.find((x) => x.id === id)
               const t = map.tokens[id]
