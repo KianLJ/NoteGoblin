@@ -6,6 +6,7 @@ import { offerUndo } from '../../ui/undo'
 import { useBrowserAccount } from '../browser/browserAccount'
 import { XIcon } from '../../ui/icons'
 import { CodexItemPicker, openCodexEntry } from './CodexItemPicker'
+import { LootRoller } from './LootRoll'
 
 /**
  * The party stash (shared/stash.ts), the Quests box's second tab: the party's shared loot and purse. Anyone at the
@@ -122,6 +123,7 @@ export function PartyStash({ sessionId, campaignId, isDm, purse }: { sessionId: 
         <div className="gb-stash-codex">
           <CodexItemPicker label="+ An item from the Codex" onPick={(ref) => void change({ op: 'add', name: ref.name, codex: { kind: ref.kind, id: ref.id } })} />
         </div>
+        {isDm && <LootRoller onChange={change} coinNames={coinNames} />}
       </section>
 
       {carried.length > 0 && (
