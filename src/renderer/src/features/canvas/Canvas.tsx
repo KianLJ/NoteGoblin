@@ -45,11 +45,10 @@ import { PlusIcon } from '../../ui/icons'
 import { useCanvasMood } from './useCanvasMood'
 import { ImageIcon, StickyIcon } from '../campaigns/icons'
 import type { CanvasNav } from './useCanvasLayout'
-import { entryNodeId, putEntry } from './canvasEntries'
+import { entryNodeId, putEntry, type CodexEntryKind } from './canvasEntries'
 import { offerUndo } from '../../ui/undo'
 import { NEW_BROWSER_WINDOW_EVENT, setFirstPage } from '../browser/browserAccount'
 import { OPEN_CODEX_ENTRY_EVENT } from '../campaigns/CodexItemPicker'
-import type { CodexRef } from '@shared/codexRef'
 import { BrowserIcon } from '../browser/BrowserPanel'
 import type { CanvasItem } from './toolItems'
 
@@ -528,11 +527,12 @@ export const Canvas = forwardRef<CanvasHandle, CanvasProps>(function Canvas({ mo
       e.stopPropagation()
       openBrowserWindow(undefined, (e as CustomEvent<{ url?: string }>).detail?.url)
     }
-    // A quest reward or stash item asking for its Codex entry: in a box of its own, like one from the Codex.
+    // A quest reward, stash item or a note's link to an NPC asking for its Codex entry: in a box of its own, like one from the Codex.
     const onEntry = (e: Event): void => {
       e.stopPropagation()
-      const ref = (e as CustomEvent<CodexRef>).detail
+      const ref = (e as CustomEvent<{ kind: CodexEntryKind; id: string; name: string }>).detail
       if (!ref) return
+      e.preventDefault()
       const entry = { kind: ref.kind, id: ref.id, name: ref.name } as const
       putEntry(mode, entry)
       openAt(entryNodeId(entry), DYNAMIC_SIZE.entry)

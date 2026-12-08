@@ -87,8 +87,8 @@ export interface GoblinTurn {
 }
 /** One ask: the chat so far (ending on the DM's question), and what the app looked up for it. 'stuck' asks about the open note. */
 export interface GoblinAsk {
-  /** 'recap' (the DM's only) writes a "Previously…" from a session's notes; 'scan' reads one note and reports findings (as a report_findings proposal). */
-  mode: 'ask' | 'stuck' | 'recap' | 'scan'
+  /** 'recap' (the DM's only) writes a "Previously…" from a session's notes; 'scan' reads one note and reports findings (as a report_findings proposal); 'npc' (the DM's only) drafts an NPC card from a line (as a draft_npc proposal). */
+  mode: 'ask' | 'stuck' | 'recap' | 'scan' | 'npc'
   /** A player's goblin keeps monster secrets and only sees what the player's app shows them. */
   role: 'dm' | 'player'
   turns: GoblinTurn[]

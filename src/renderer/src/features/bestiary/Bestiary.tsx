@@ -6,8 +6,8 @@ import { useAllMonsters } from '../../data/useAllMonsters'
 import { MonsterEditor, editsInPlace } from './MonsterEditor'
 import { PencilIcon, PlusIcon, XIcon } from '../../ui/icons'
 import './codex.css'
-import { loadNpcs, createNpc, updateNpc, removeNpc, type Npc } from '../../data/npcs'
-import { generateNpcName } from '../../data/npcNames'
+import { createNpc, updateNpc, removeNpc, useNpcs, type Npc, type NpcDraft } from '../../data/npcs'
+import { NpcCardBox, NpcDetail, NpcEditor } from './NpcCard'
 import { renderStatblockHtml } from '../../statblock'
 import { rollInlineDice } from '../dice/inlineDice'
 import { CloseIcon } from '../campaigns/icons'
@@ -87,9 +87,9 @@ export function Bestiary({ onClose, onPick, hideMonsters, sessionId = null, embe
   const [monsterNotice, setMonsterNotice] = useState<string | null>(null)
   const [movingMonsters, setMovingMonsters] = useState(false)
   const localMonsterCount = everyMonster.filter((m) => isCustomMonster(m.index)).length
-  const [npcs, setNpcs] = useState(() => loadNpcs())
+  const npcs = useNpcs()
   const [editingNpcId, setEditingNpcId] = useState<string | 'new' | null>(null)
-  const [npcDraft, setNpcDraft] = useState<Omit<Npc, 'id' | 'createdAt'>>({
+  const [npcDraft, setNpcDraft] = useState<NpcDraft>({
     name: '',
     race: RACES[0].name,
     occupation: '',
@@ -248,18 +248,17 @@ export function Bestiary({ onClose, onPick, hideMonsters, sessionId = null, embe
   }
 
   function startEditNpc(npc: Npc): void {
-    setNpcDraft({ name: npc.name, race: npc.race, occupation: npc.occupation, notes: npc.notes, portraitDataUrl: npc.portraitDataUrl })
+    const { id: _id, createdAt: _at, ...fields } = npc
+    setNpcDraft(fields)
     setEditingNpcId(npc.id)
   }
 
   function saveNpcDraft(): void {
     if (editingNpcId === 'new') {
       const created = createNpc(npcDraft)
-      setNpcs(loadNpcs())
       setSelectedIndex(created.id)
     } else if (editingNpcId) {
       updateNpc(editingNpcId, npcDraft)
-      setNpcs(loadNpcs())
       setSelectedIndex(editingNpcId)
     }
     setEditingNpcId(null)
@@ -267,7 +266,6 @@ export function Bestiary({ onClose, onPick, hideMonsters, sessionId = null, embe
 
   function handleDeleteNpc(id: string): void {
     removeNpc(id)
-    setNpcs(loadNpcs())
     if (selectedIndex === id) setSelectedIndex(null)
     if (editingNpcId === id) setEditingNpcId(null)
   }
@@ -562,7 +560,7 @@ export function Bestiary({ onClose, onPick, hideMonsters, sessionId = null, embe
                 ))}
               {effectiveCategory === 'NPCs' &&
                 (editingNpcId ? (
-                  <NpcEditor draft={npcDraft} onChange={setNpcDraft} onSave={saveNpcDraft} onCancel={() => setEditingNpcId(null)} />
+                  <NpcEditor key={editingNpcId} draft={npcDraft} onChange={setNpcDraft} onSave={saveNpcDraft} onCancel={() => setEditingNpcId(null)} />
                 ) : selectedNpc ? (
                   <NpcDetail npc={selectedNpc} onEdit={() => startEditNpc(selectedNpc)} />
                 ) : (
@@ -808,14 +806,13 @@ function HomebrewEntryView({ entryKey }: { entryKey: string }): JSX.Element {
 
 export function CodexEntryView({ kind, id }: { kind: CodexEntryKind; id: string }): JSX.Element {
   if (kind === 'homebrew') return <HomebrewEntryView entryKey={id} />
-  const npc = kind === 'npc' ? loadNpcs().find((n) => n.id === id) : undefined
   const equipment = kind === 'equipment' ? EQUIPMENT.find((e) => e.id === id) : undefined
   const spell = kind === 'spell' ? SPELLS.find((s) => s.id === id) : undefined
   const magicItem = kind === 'magicItem' ? MAGIC_ITEMS.find((m) => m.id === id) : undefined
   return (
     <div style={{ overflowY: 'auto', padding: 'var(--space-4)' }}>
-      {npc ? (
-        <NpcDetail npc={npc} />
+      {kind === 'npc' ? (
+        <NpcCardBox id={id} />
       ) : equipment ? (
         <EquipmentDetail item={equipment} />
       ) : spell ? (
@@ -825,178 +822,6 @@ export function CodexEntryView({ kind, id }: { kind: CodexEntryKind; id: string 
       ) : (
         <div style={{ color: 'var(--text-muted)', fontSize: 13 }}>This entry isn’t in the Codex any more.</div>
       )}
-    </div>
-  )
-}
-
-function NpcDetail({ npc, onEdit }: { npc: Npc; onEdit?: () => void }): JSX.Element {
-  return (
-    <div>
-      <div style={{ display: 'flex', gap: 'var(--space-3)', alignItems: 'flex-start' }}>
-        <div
-          style={{
-            width: 64,
-            height: 64,
-            flexShrink: 0,
-            borderRadius: 'var(--radius-md)',
-            border: '1px solid var(--border-subtle)',
-            background: 'var(--bg-surface-raised)',
-            overflow: 'hidden',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center'
-          }}
-        >
-          {npc.portraitDataUrl ? (
-            <img src={npc.portraitDataUrl} alt={npc.name} style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-          ) : (
-            <span style={{ fontSize: 22, color: 'var(--text-muted)' }}>?</span>
-          )}
-        </div>
-        <div style={{ flex: 1, minWidth: 0 }}>
-          <DetailHeader name={npc.name || 'Unnamed NPC'} subtitle={[npc.race, npc.occupation].filter(Boolean).join(' · ')} />
-        </div>
-        {onEdit && (
-          <button type="button" className="gb-btn gb-btn--secondary" onClick={onEdit} style={{ fontSize: 12, flexShrink: 0 }}>
-            Edit
-          </button>
-        )}
-      </div>
-      {npc.notes && <p style={{ fontSize: 13, lineHeight: 1.6, marginTop: 'var(--space-3)', whiteSpace: 'pre-wrap' }}>{npc.notes}</p>}
-    </div>
-  )
-}
-
-const NPC_PORTRAIT_MAX_DIMENSION = 256
-
-function readNpcPortraitFile(file: File): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader()
-    reader.onerror = () => reject(reader.error)
-    reader.onload = () => {
-      const img = new Image()
-      img.onerror = () => reject(new Error('Could not read image.'))
-      img.onload = () => {
-        const scale = Math.min(1, NPC_PORTRAIT_MAX_DIMENSION / Math.max(img.width, img.height))
-        const canvas = document.createElement('canvas')
-        canvas.width = Math.round(img.width * scale)
-        canvas.height = Math.round(img.height * scale)
-        const ctx = canvas.getContext('2d')
-        if (!ctx) return reject(new Error('Canvas unavailable.'))
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
-        resolve(canvas.toDataURL('image/jpeg', 0.85))
-      }
-      img.src = reader.result as string
-    }
-    reader.readAsDataURL(file)
-  })
-}
-
-function NpcEditor({
-  draft,
-  onChange,
-  onSave,
-  onCancel
-}: {
-  draft: Omit<Npc, 'id' | 'createdAt'>
-  onChange: (draft: Omit<Npc, 'id' | 'createdAt'>) => void
-  onSave: () => void
-  onCancel: () => void
-}): JSX.Element {
-  function patch(fields: Partial<Omit<Npc, 'id' | 'createdAt'>>): void {
-    onChange({ ...draft, ...fields })
-  }
-
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-3)', maxWidth: 420 }}>
-      <div style={{ display: 'flex', gap: 'var(--space-3)', alignItems: 'flex-start' }}>
-        <label
-          title="Click to upload a portrait"
-          style={{
-            width: 64,
-            height: 64,
-            flexShrink: 0,
-            borderRadius: 'var(--radius-md)',
-            border: '1px solid var(--border-subtle)',
-            background: 'var(--bg-surface-raised)',
-            overflow: 'hidden',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            cursor: 'pointer'
-          }}
-        >
-          {draft.portraitDataUrl ? (
-            <img src={draft.portraitDataUrl} alt="Portrait" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
-          ) : (
-            <span style={{ fontSize: 22, color: 'var(--text-muted)' }}>?</span>
-          )}
-          <input
-            type="file"
-            accept="image/*"
-            style={{ display: 'none' }}
-            onChange={(e) => {
-              const file = e.target.files?.[0]
-              if (file) void readNpcPortraitFile(file).then((dataUrl) => patch({ portraitDataUrl: dataUrl }))
-              e.target.value = ''
-            }}
-          />
-        </label>
-
-        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <div style={{ display: 'flex', gap: 6 }}>
-            <input
-              autoFocus
-              className="gb-input"
-              placeholder="Name"
-              value={draft.name}
-              onChange={(e) => patch({ name: e.target.value })}
-              style={{ flex: 1, fontSize: 13 }}
-            />
-            <button
-              type="button"
-              className="gb-btn gb-btn--secondary"
-              title="Generate a name for this race"
-              onClick={() => patch({ name: generateNpcName(draft.race) })}
-              style={{ fontSize: 12, flexShrink: 0 }}
-            >
-              Random
-            </button>
-          </div>
-          <select className="gb-input cx-select" value={draft.race} onChange={(e) => patch({ race: e.target.value })}>
-            {RACES.map((r) => (
-              <option key={r.id} value={r.name}>
-                {r.name}
-              </option>
-            ))}
-          </select>
-          <input
-            className="gb-input"
-            placeholder="Occupation / role"
-            value={draft.occupation}
-            onChange={(e) => patch({ occupation: e.target.value })}
-            style={{ fontSize: 13 }}
-          />
-        </div>
-      </div>
-
-      <textarea
-        className="gb-input"
-        placeholder="Personality, voice, hooks, anything worth remembering…"
-        value={draft.notes}
-        onChange={(e) => patch({ notes: e.target.value })}
-        rows={8}
-        style={{ fontSize: 13, resize: 'vertical' }}
-      />
-
-      <div style={{ display: 'flex', gap: 6 }}>
-        <button type="button" className="gb-btn gb-btn--primary" onClick={onSave}>
-          Save
-        </button>
-        <button type="button" className="gb-btn gb-btn--secondary" onClick={onCancel}>
-          Cancel
-        </button>
-      </div>
     </div>
   )
 }

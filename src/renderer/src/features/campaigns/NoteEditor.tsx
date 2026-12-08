@@ -17,6 +17,8 @@ import { loadSavedEncounters, type SavedEncounter } from '../../data/savedEncoun
 import { SceneCues } from './SceneCues'
 import type { SessionScene } from '@shared/sessionDeck'
 import { useMyUserId } from '../account/avatar'
+import { findNpcByName, useNpcs } from '../../data/npcs'
+import { openNpcCard } from './CodexItemPicker'
 import { GoblinFace, useGoblinOn } from '../goblin/GoblinPanel'
 import { useNoteScan, type GoblinNoteOptions } from '../goblin/GoblinScan'
 
@@ -101,6 +103,7 @@ export function NoteEditor({
   const debounceRef = useRef<ReturnType<typeof setTimeout>>()
   const editorRef = useRef<MarkdownLiveEditorHandle>(null)
   const titleInputRef = useRef<HTMLInputElement>(null)
+  const rootRef = useRef<HTMLDivElement>(null)
   const titleFocusedRef = useRef(false)
   const titleAtFocusRef = useRef(note.title)
   const linkPickerRef = useRef<HTMLDivElement>(null)
@@ -115,7 +118,9 @@ export function NoteEditor({
   const lastRemoteTitleRef = useRef(note.title)
   const lastRemoteBodyRef = useRef(note.bodyMarkdown)
 
-  const knownTitles = useMemo(() => new Set(notes.map((n) => (n.title || 'Untitled').toLowerCase())), [notes])
+  const npcs = useNpcs()
+  // An NPC's name counts too: [[Name]] opens their card when no note has that title.
+  const knownTitles = useMemo(() => new Set([...notes.map((n) => (n.title || 'Untitled').toLowerCase()), ...npcs.map((n) => n.name.trim().toLowerCase()).filter(Boolean)]), [notes, npcs])
   knownTitlesRef.current = knownTitles
   notesRef.current = notes
 
@@ -254,8 +259,10 @@ export function NoteEditor({
 
   function resolveWikilink(target: string): void {
     const match = findWikilinkTarget(target)
-    if (match) onNavigateToNote(match.id)
-    else onCreateAndLinkNote(target)
+    if (match) return onNavigateToNote(match.id)
+    const npc = findNpcByName(npcs, target)
+    if (npc && rootRef.current && openNpcCard(rootRef.current, npc)) return
+    onCreateAndLinkNote(target)
   }
 
   /** An inline `` `dice: 2d6 + 3` `` roll — clicked either as a rendered button in Preview mode (parsed from its `data-dice-roll` JSON) or in Write mode's live-preview widget (see MarkdownLiveEditor.tsx's onDiceRoll prop) — always a public roll (there's no "private roll" toggle inline in a note, only in the Dice Tray itself), rolled through the same shared log/broadcast path so it shows up there too. */
@@ -354,7 +361,7 @@ export function NoteEditor({
   )
 
   return (
-    <div style={{ height: '100%', display: 'flex', flexDirection: 'column', padding: 'var(--space-5)', position: 'relative' }}>
+    <div ref={rootRef} style={{ height: '100%', display: 'flex', flexDirection: 'column', padding: 'var(--space-5)', position: 'relative' }}>
       <div
         style={{
           display: 'flex',

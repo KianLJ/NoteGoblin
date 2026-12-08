@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { EQUIPMENT, MAGIC_ITEMS } from '@shared/compendium'
 import { codexEntries } from '@shared/content/codexContent'
 import type { CodexRef } from '@shared/codexRef'
+import type { Npc } from '../../data/npcs'
 import { useActivePackRegistry } from '../content/pickerContent'
 import './codexItemPicker.css'
 
@@ -9,6 +10,17 @@ import './codexItemPicker.css'
 export const OPEN_CODEX_ENTRY_EVENT = 'gb-open-codex-entry'
 export function openCodexEntry(from: HTMLElement, ref: CodexRef): void {
   from.dispatchEvent(new CustomEvent(OPEN_CODEX_ENTRY_EVENT, { bubbles: true, detail: ref }))
+}
+
+/** An NPC card asking to open one of its notes, by title. CampaignWorkspace.tsx listens. */
+export const OPEN_NOTE_TITLE_EVENT = 'gb-open-note-title'
+
+/**
+ * Opens an NPC's card in a box of its own on the canvas around `from`, as the Codex would. False if nothing there
+ * could (the classic layout has no canvas), so the caller can do something else.
+ */
+export function openNpcCard(from: HTMLElement, npc: Npc): boolean {
+  return !from.dispatchEvent(new CustomEvent(OPEN_CODEX_ENTRY_EVENT, { bubbles: true, cancelable: true, detail: { kind: 'npc', id: npc.id, name: npc.name } }))
 }
 
 export interface Choice extends CodexRef {
