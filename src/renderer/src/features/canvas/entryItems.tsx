@@ -5,7 +5,7 @@ import { StatblockCard } from '../campaigns/StatblockCard'
 import { ImageIcon, PawIcon, PencilIcon, StickyIcon } from '../campaigns/icons'
 import type { BestiaryMonster } from '../../data/bestiary'
 import { BestiaryIcon } from '../shell/icons'
-import { dropEntry, type CanvasEntry } from './canvasEntries'
+import { dropEntry, type CanvasEntry, type CodexEntryKind } from './canvasEntries'
 import type { CanvasItem } from './toolItems'
 import { StickyColorButton, StickyNote } from './StickyNote'
 import { ImageBox, type CanvasImage } from './ImageBox'
@@ -27,8 +27,8 @@ export function entryItems(
   layout: CanvasLayout,
   entries: Record<string, CanvasEntry>,
   onEditMonster?: (nodeId: string, monster: BestiaryMonster) => void,
-  /** Extra buttons in an image box's title bar (the DM's "Show to players"). */
-  imageActions?: (image: CanvasImage) => ReactNode
+  /** Extra buttons in an image's or Codex entry's title bar (the DM's "Show to players"). */
+  entryActions?: (entry: CanvasImage | { kind: CodexEntryKind; id: string; name: string }) => ReactNode
 ): CanvasItem[] {
   return Object.entries(entries)
     .filter(([id]) => findNode(layout, id))
@@ -39,7 +39,7 @@ export function entryItems(
           title: entry.name,
           icon: <ImageIcon />,
           size: { w: 400, h: 332 },
-          actions: imageActions?.(entry),
+          actions: entryActions?.(entry),
           onClose: () => {
             dropEntry(mode, id)
             // A saved layout with this image in it can bring it back, so its picture stays.
@@ -86,6 +86,8 @@ export function entryItems(
             <button type="button" className="gb-canvas-node-close" title="Edit this statblock" aria-label="Edit this statblock" onClick={() => onEditMonster(id, entry.monster)}>
               <PencilIcon />
             </button>
+          ) : entry.kind !== 'monster' ? (
+            entryActions?.(entry)
           ) : undefined,
         onClose: () => dropEntry(mode, id),
         content:

@@ -18,7 +18,7 @@ const MAX_CONTEXT = 12_000
 const MAX_RECAP_CONTEXT = 24_000
 const MAX_TURNS = 8
 
-export type GoblinMode = 'ask' | 'stuck' | 'recap' | 'scan'
+export type GoblinMode = 'ask' | 'stuck' | 'recap' | 'scan' | 'npc'
 /** Who's asking: the DM, or a player (who gets no monster secrets and only what their own app shows them). */
 export type GoblinRole = 'dm' | 'player'
 export interface GoblinTurn {
@@ -163,15 +163,38 @@ function scanTool(role: GoblinRole): Anthropic.Tool {
   }
 }
 
+const NPC = `The DM wants a quick NPC card, drafted from their one line (and anything already on the card, in the reference): call draft_npc once. Keep what the DM gave you and build on it; leave out nothing they said. Invent an original name if none is given, never one from a published setting. Each field is short and usable at the table: a one-line hook, a voice or accent plus one or two mannerisms the DM can act out, what they want, one or two secrets they know, and where the party finds them. No stats.`
+
+/** How an NPC card comes back: its fields, for the DM to check and save in the app. */
+const NPC_TOOL: Anthropic.Tool = {
+  name: 'draft_npc',
+  description: 'Draft a quick NPC card for the DM.',
+  input_schema: {
+    type: 'object',
+    properties: {
+      name: { type: 'string' },
+      race: { type: 'string', description: 'Their race in one word, as the DM gave it (Dwarf, Elf, Human, Halfling, Gnome, Orc, Tiefling, Dragonborn, Goliath...).' },
+      occupation: { type: 'string', description: 'Their job or role, a few words.' },
+      hook: { type: 'string', description: 'One line: why they matter to the party.' },
+      voice: { type: 'string', description: 'Voice or accent and one or two mannerisms, under 40 words.' },
+      wants: { type: 'string', description: 'What they want, under 30 words.' },
+      secrets: { type: 'string', description: 'What they know that the party does not, under 50 words. For the DM only.' },
+      foundAt: { type: 'string', description: 'Where the party can find them, a few words.' }
+    },
+    required: ['name', 'hook', 'voice', 'wants', 'secrets', 'foundAt']
+  }
+}
+
 const STUCK = `The DM pressed "Stuck?". Read their open note and ask 2 or 3 short questions that help them decide what happens next. Do not answer the questions or suggest plot. If they then ask for ideas, give at most 3 sparks of 20 words or fewer each.`
 
 /** The ask, checked: what came from the app trimmed to size, or why it was refused. */
 export function readGoblinRequest(body: unknown): GoblinRequest | string {
   if (!body || typeof body !== 'object') return 'A question is required.'
   const b = body as Record<string, unknown>
-  const mode: GoblinMode = b.mode === 'stuck' || b.mode === 'recap' || b.mode === 'scan' ? b.mode : 'ask'
+  const mode: GoblinMode = b.mode === 'stuck' || b.mode === 'recap' || b.mode === 'scan' || b.mode === 'npc' ? b.mode : 'ask'
   const role: GoblinRole = b.role === 'player' ? 'player' : 'dm'
   if (mode === 'recap' && role === 'player') return 'Only the DM can ask for a recap.'
+  if (mode === 'npc' && role === 'player') return 'Only the DM can have the goblin draft an NPC.'
   if (!Array.isArray(b.turns)) return 'A question is required.'
   const turns = b.turns
     .filter((t): t is GoblinTurn => !!t && typeof t === 'object' && (t.role === 'user' || t.role === 'assistant') && typeof t.text === 'string' && t.text.trim() !== '')
@@ -190,6 +213,7 @@ export function systemFor(req: Pick<GoblinRequest, 'mode' | 'role'> & { stream?:
   if (req.mode === 'scan') return `${SYSTEM}\n\n${SCAN}`
   if (req.mode === 'stuck') return `${SYSTEM}\n\n${STUCK}`
   if (req.mode === 'recap') return `${SYSTEM}\n\n${RECAP}`
+  if (req.mode === 'npc') return `${SYSTEM}\n\n${NPC}`
   return usesTools(req) ? `${SYSTEM}\n\n${TOOLS_NOTE}` : SYSTEM
 }
 
@@ -220,18 +244,21 @@ export async function askGoblin(apiKey: string, req: GoblinRequest, onText: (tex
   })
   const withTools = usesTools(req)
   const scan = req.mode === 'scan'
+  const npc = req.mode === 'npc'
   const stream = client.messages.stream({
     model: GOBLIN_MODEL,
-    // A drafted note or fight, or a note's findings, need a little more room than an answer.
-    max_tokens: scan ? 1200 : withTools ? 900 : req.mode === 'recap' ? 700 : 500,
+    // A drafted note, fight or NPC, or a note's findings, need a little more room than an answer.
+    max_tokens: scan ? 1200 : withTools || npc ? 900 : req.mode === 'recap' ? 700 : 500,
     thinking: { type: 'disabled' },
     system: systemFor(req),
     messages,
     ...(scan
       ? { tools: [scanTool(req.role)], tool_choice: { type: 'tool' as const, name: 'report_findings' } }
-      : withTools
-        ? { tools: TOOLS, tool_choice: { type: 'auto' as const } }
-        : {})
+      : npc
+        ? { tools: [NPC_TOOL], tool_choice: { type: 'tool' as const, name: 'draft_npc' } }
+        : withTools
+          ? { tools: TOOLS, tool_choice: { type: 'auto' as const } }
+          : {})
   })
   stream.on('text', onText)
   const response = await stream.finalMessage()

@@ -46,6 +46,7 @@ import { MusicMini, PartyMini, SessionsMini, SoundBoardMini } from '../features/
 import { TOOL_META, TOOL_MINI } from '@shared/canvasTools'
 import { QuickSearch, noteTarget, useQuickSearchKey } from '../features/canvas/QuickSearch'
 import { NoteEditor } from '../features/campaigns/NoteEditor'
+import { createNpc, findNpcByName, loadNpcs } from '../data/npcs'
 import { ShowToPlayersButton } from '../features/campaigns/ShowToPlayersButton'
 import { HostButton } from '../features/campaigns/HostButton'
 import { QuestLog } from '../features/campaigns/QuestLog'
@@ -423,6 +424,25 @@ function BacklinksShot(): JSX.Element {
   )
 }
 
+/** ?showcase=npc: a note linking an NPC by name — clicking [[Hobb Tallowmere]] opens his card in a box of its own. */
+function NpcShot(): JSX.Element {
+  if (!findNpcByName(loadNpcs(), 'Hobb Tallowmere'))
+    createNpc({ name: 'Hobb Tallowmere', race: 'Dwarf', occupation: 'Blacksmith', notes: '', portraitDataUrl: null, hook: 'Owes the thieves’ guild a debt he can’t pay.', voice: 'Fast, low and nervous.', wants: 'To pay off the guild.', secrets: 'He forges keys for the guild.', foundAt: 'His forge on Cinder Lane', links: ['Cinder Lane'] })
+  const mk = (id: string, title: string, bodyMarkdown: string): Note => ({ id, campaignId: 'camp', authorUserId: 'u', authorDisplayName: 'Kian', title, bodyMarkdown, visibility: 'dm', folderId: null, editorUserIds: [], pinned: false, sceneDeckId: null }) as unknown as Note
+  const notes = [mk('1', 'Cinder Lane', 'The smiths’ street. [[Hobb Tallowmere]] works the last forge; [[Nobody Yet]] has no note or card.')]
+  const [layout, setLayout] = useState<CanvasLayout>({ viewport: { x: 0, y: 0, zoom: 1 }, nodes: [{ id: 'note:1', x: 32, y: 32, w: 420, h: 360, z: 1 }] })
+  const entries = useCanvasEntries('dm')
+  const items: CanvasItem[] = [
+    { id: 'note:1', title: 'Cinder Lane', icon: <FileIcon />, size: { w: 420, h: 360 }, content: <NoteEditor note={notes[0]} notes={notes} sessionId={null} onSave={() => {}} onNavigateToNote={() => {}} onOpenInNewTab={() => {}} onCreateAndLinkNote={(t) => console.log('new note', t)} /> },
+    ...entryItems('dm', layout, entries)
+  ]
+  return (
+    <div style={{ height: '100vh', display: 'flex' }}>
+      <Canvas mode="dm" layout={layout} setLayout={setLayout} items={items} toolIcons={TOOL_ICONS} hiddenTools={['codex', 'timer']} nav={nav} />
+    </div>
+  )
+}
+
 const HANDOUT_TABLE = [
   { userId: 'u1', displayName: 'Gelden', characterName: 'Gelden Nightforged' },
   { userId: 'u2', displayName: 'Ann', characterName: 'Brakka' },
@@ -557,6 +577,7 @@ function ShowcaseScene({ scene }: { scene: string }): JSX.Element {
       </div>
     )
   if (scene === 'backlinks') return <BacklinksShot />
+  if (scene === 'npc') return <NpcShot />
   if (scene === 'handout') return <HandoutShot />
   if (scene === 'quests') return <QuestsShot />
   if (scene === 'initiative') return <InitiativeShot />

@@ -431,6 +431,29 @@ const relayApi = {
   // The goblin streams a made-up reply after a moment (and proposes a fight), to see the chat without the relay.
   askGoblin: async (ask: { id?: string; mode?: string }) => {
     await new Promise((r) => setTimeout(r, 900))
+    if (ask.mode === 'npc')
+      return {
+        ok: true,
+        data: {
+          reply: '',
+          left: 27,
+          proposals: [
+            {
+              tool: 'draft_npc',
+              input: {
+                name: 'Hobb Tallowmere',
+                race: 'Dwarf',
+                occupation: 'Blacksmith',
+                hook: 'Owes the thieves’ guild a debt he can’t pay, and they want it in steel.',
+                voice: 'Fast, low and nervous. Wipes his hands on his apron and glances at the door.',
+                wants: 'To pay off the guild before they come for his daughter.',
+                secrets: 'He’s been forging keys for the guild to settle the debt.',
+                foundAt: 'His forge on Cinder Lane'
+              }
+            }
+          ]
+        }
+      }
     if (ask.mode === 'scan')
       return {
         ok: true,

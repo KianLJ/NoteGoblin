@@ -18,10 +18,12 @@ import { CalendarMini, InitiativeMini, PartyMini, SessionsMini } from '../canvas
 import { playCue, resolveEncounterMonsters, SceneDeleteButton, SessionPresenter, SessionsList } from './SessionTimeline'
 import { loadSavedEncounters } from '../../data/savedEncounters'
 import { ShowToPlayersButton } from './ShowToPlayersButton'
+import { OPEN_NOTE_TITLE_EVENT } from './CodexItemPicker'
 import { HostButton } from './HostButton'
 import { QuestLog } from './QuestLog'
 import { stripDmAsides } from '@shared/sessionDeck'
 import { getCanvasImage } from '../canvas/canvasImages'
+import { loadNpcs, npcPlayerMarkdown } from '../../data/npcs'
 import { useSessionDecks } from './useSessionDecks'
 import { SessionIcon } from './panelIcons'
 import { dropEntry, putEntry, useCanvasEntries } from '../canvas/canvasEntries'
@@ -368,6 +370,17 @@ export function CampaignWorkspace({
     canvasRef.current?.reveal(`note:${noteId}`)
   }
 
+  // An NPC card's notes (NpcCard.tsx), opened by title.
+  useEffect(() => {
+    const onOpen = (e: Event): void => {
+      const title = String((e as CustomEvent<string>).detail ?? '').trim().toLowerCase()
+      const found = (notes ?? []).find((n) => n.title.trim().toLowerCase() === title)
+      if (found) openInNewBox(found.id)
+    }
+    window.addEventListener(OPEN_NOTE_TITLE_EVENT, onOpen)
+    return () => window.removeEventListener(OPEN_NOTE_TITLE_EVENT, onOpen)
+  })
+
   const goblinOn = useGoblinOn()
   const activeNote = (notes ?? []).find((n) => n.id === workspace.activeId) ?? null
 
@@ -550,15 +563,25 @@ export function CampaignWorkspace({
       entries,
       (nodeId, monster) => setEditingStatblock({ nodeId, monster: monster as PackMonster }),
       hostedSessionId
-        ? (image) => (
-            <ShowToPlayersButton
-              players={tablePlayers}
-              build={async () => {
-                const src = await getCanvasImage(image.id)
-                return src ? { id: crypto.randomUUID(), title: image.name, kind: 'image', src } : null
-              }}
-            />
-          )
+        ? (entry) =>
+            entry.kind === 'image' ? (
+              <ShowToPlayersButton
+                players={tablePlayers}
+                build={async () => {
+                  const src = await getCanvasImage(entry.id)
+                  return src ? { id: crypto.randomUUID(), title: entry.name, kind: 'image', src } : null
+                }}
+              />
+            ) : entry.kind === 'npc' ? (
+              // The card without what only the DM should know (npcPlayerMarkdown leaves it out).
+              <ShowToPlayersButton
+                players={tablePlayers}
+                build={async () => {
+                  const npc = loadNpcs().find((n) => n.id === entry.id)
+                  return npc ? { id: crypto.randomUUID(), title: npc.name || 'Unnamed NPC', kind: 'note', markdown: npcPlayerMarkdown(npc) } : null
+                }}
+              />
+            ) : null
         : undefined
     )
   ]
