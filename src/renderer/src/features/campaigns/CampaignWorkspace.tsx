@@ -21,6 +21,7 @@ import { ShowToPlayersButton } from './ShowToPlayersButton'
 import { OPEN_NOTE_TITLE_EVENT } from './CodexItemPicker'
 import { HostButton } from './HostButton'
 import { QuestLog } from './QuestLog'
+import { SessionLogPanel } from './SessionLogPanel'
 import { stripDmAsides } from '@shared/sessionDeck'
 import { getCanvasImage } from '../canvas/canvasImages'
 import { loadNpcs, npcPlayerMarkdown } from '../../data/npcs'
@@ -454,6 +455,7 @@ export function CampaignWorkspace({
         onOpenTool={(tool) => canvasRef.current?.openTool(tool)}
       />
     ),
+    sessionlog: <SessionLogPanel sessionId={null} campaignId={campaign?.id ?? null} isDm />,
     reputation: (
       <ReputationTracker
         sessionId={null}

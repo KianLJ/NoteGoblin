@@ -220,6 +220,19 @@ CREATE TABLE IF NOT EXISTS campaign_stash (
   updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 
+-- The session log (see shared/sessionLog.ts): one JSON document per hosted session per campaign, written by the DM's
+-- app as the session goes; ended_at stays NULL until it's over. Not a foreign key, like campaign_stash.
+CREATE TABLE IF NOT EXISTS campaign_session_logs (
+  id TEXT PRIMARY KEY,
+  campaign_id TEXT NOT NULL,
+  log_json TEXT NOT NULL,
+  started_at TEXT NOT NULL,
+  ended_at TEXT,
+  updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_campaign_session_logs_campaign ON campaign_session_logs(campaign_id);
+
 -- Shared collections (see shared/boards.ts): one JSON document per campaign that anyone at the table changes, one
 -- change at a time. Not a foreign key, like campaign_stash.
 CREATE TABLE IF NOT EXISTS campaign_boards (

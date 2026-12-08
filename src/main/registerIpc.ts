@@ -104,6 +104,7 @@ import type { CalendarConfig } from '@shared/calendar'
 import type { CampaignVehicles } from '@shared/vehicles'
 import { coinList, hasItemsToStash, hasPayout, questIsFor, splitReward, type CampaignQuests, type Quest } from '@shared/quests'
 import type { CampaignStash } from '@shared/stash'
+import type { SessionLog } from '@shared/sessionLog'
 import type { CampaignReputation } from '@shared/reputation'
 import type { CampaignMaps } from '@shared/worldMap'
 import type { BattleLibrary, BattleMap, PlayerBattleMap } from '@shared/battleMap'
@@ -1006,6 +1007,19 @@ export function registerIpcHandlers(mainWindow: BrowserWindow): void {
     const err = requireJoinedSession(sessionId)
     if (err) return err
     return sendSessionRequest<CampaignStash>('stash.get', { campaignId })
+  })
+
+  // The session log: kept on the DM's own computer; a player reads it over the session.
+  ipcMain.handle('sessionLogs:get', async (_event, campaignId: string, sessionId?: string): Promise<ApiResult<SessionLog[]>> => {
+    if (!sessionId) {
+      const me = ensureMyHostUser()
+      if ('error' in me) return { ok: false, error: me.error }
+      const result = campaignService.getSessionLogs(me.db, campaignId, me.userId)
+      return result.ok ? { ok: true, data: result.data } : { ok: false, error: result.error }
+    }
+    const err = requireJoinedSession(sessionId)
+    if (err) return err
+    return sendSessionRequest<SessionLog[]>('sessionLogs.get', { campaignId })
   })
 
   ipcMain.handle('stash:change', async (_event, campaignId: string, change: unknown, sessionId?: string): Promise<ApiResult<CampaignStash>> => {

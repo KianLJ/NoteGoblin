@@ -21,6 +21,7 @@ export type ToolKind =
   | 'reputation'
   | 'worldmap'
   | 'dice'
+  | 'sessionlog'
 
 export const TOOL_META: Record<ToolKind, { title: string; w: number; h: number }> = {
   notes: { title: 'Notes', w: 272, h: 640 },
@@ -39,13 +40,14 @@ export const TOOL_META: Record<ToolKind, { title: string; w: number; h: number }
   browser: { title: 'Browser', w: 760, h: 640 },
   reputation: { title: 'Reputation', w: 400, h: 560 },
   worldmap: { title: 'World Map', w: 880, h: 620 },
-  dice: { title: 'Dice', w: 340, h: 460 }
+  dice: { title: 'Dice', w: 340, h: 460 },
+  sessionlog: { title: 'Session log', w: 420, h: 560 }
 }
 
 export const TOOLS_BY_MODE: Record<CanvasMode, ToolKind[]> = {
   // The saved encounters live in the Initiative box's Encounters tab.
-  dm: ['notes', 'players', 'initiative', 'quests', 'reputation', 'worldmap', 'calendar', 'sessions', 'timer', 'codex', 'music', 'soundboard', 'browser', 'friends', 'whatsnew', 'dice'],
-  player: ['notes', 'party', 'initiative', 'dice', 'calendar', 'sessions', 'quests', 'reputation', 'worldmap', 'codex', 'browser', 'friends', 'whatsnew']
+  dm: ['notes', 'players', 'initiative', 'quests', 'reputation', 'worldmap', 'calendar', 'sessions', 'timer', 'codex', 'music', 'soundboard', 'browser', 'friends', 'whatsnew', 'dice', 'sessionlog'],
+  player: ['notes', 'party', 'initiative', 'dice', 'calendar', 'sessions', 'sessionlog', 'quests', 'reputation', 'worldmap', 'codex', 'browser', 'friends', 'whatsnew']
 }
 
 /**
@@ -73,14 +75,14 @@ export interface ToolGroup {
 
 export const TOOL_GROUPS: Record<CanvasMode, ToolGroup[]> = {
   dm: [
-    { id: 'campaign', label: 'Campaign', tools: ['notes', 'quests', 'reputation', 'worldmap', 'calendar', 'sessions'] },
+    { id: 'campaign', label: 'Campaign', tools: ['notes', 'quests', 'reputation', 'worldmap', 'calendar', 'sessions', 'sessionlog'] },
     { id: 'table', label: 'Table', tools: ['players', 'initiative', 'dice'] },
     { id: 'sound', label: 'Sound', tools: ['music', 'soundboard'] },
     { id: 'lookup', label: 'Lookup', tools: ['codex', 'browser'] },
     { id: 'social', label: 'Social', tools: ['friends', 'whatsnew'] }
   ],
   player: [
-    { id: 'campaign', label: 'Campaign', tools: ['notes', 'quests', 'reputation', 'worldmap', 'calendar', 'sessions'] },
+    { id: 'campaign', label: 'Campaign', tools: ['notes', 'quests', 'reputation', 'worldmap', 'calendar', 'sessions', 'sessionlog'] },
     { id: 'table', label: 'Table', tools: ['party', 'initiative', 'dice'] },
     { id: 'lookup', label: 'Lookup', tools: ['codex', 'browser'] },
     { id: 'social', label: 'Social', tools: ['friends', 'whatsnew'] }
@@ -110,6 +112,7 @@ export const MIN_CONTENT: Record<string, { w: number; h: number }> = {
   reputation: { w: 260, h: 220 },
   worldmap: { w: 320, h: 240 },
   dice: { w: 240, h: 240 },
+  sessionlog: { w: 260, h: 220 },
   note: { w: 280, h: 200 },
   character: { w: 520, h: 360 },
   partySheet: { w: 520, h: 360 },

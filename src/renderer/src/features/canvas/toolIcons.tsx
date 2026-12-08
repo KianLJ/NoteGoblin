@@ -35,6 +35,13 @@ export const TOOL_ICONS: Record<ToolKind, ReactNode> = {
   friends: <UserIcon />,
   browser: <BrowserIcon />,
   dice: <DiceIcon />,
+  // An open book with a ribbon: what happened each session.
+  sessionlog: (
+    <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">
+      <path d="M8 4c-1.5-1.2-3.5-1.5-6-1.3v9.6c2.5-.2 4.5.1 6 1.3 1.5-1.2 3.5-1.5 6-1.3V2.7C11.5 2.5 9.5 2.8 8 4Z" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
+      <path d="M8 4v9.6M10.5 3.2v4l1-.8 1 .8V3" stroke="currentColor" strokeWidth="1.2" strokeLinejoin="round" />
+    </svg>
+  ),
   // A folded map.
   worldmap: (
     <svg width="16" height="16" viewBox="0 0 16 16" fill="none" aria-hidden="true">

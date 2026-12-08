@@ -50,6 +50,7 @@ import { createNpc, findNpcByName, loadNpcs } from '../data/npcs'
 import { ShowToPlayersButton } from '../features/campaigns/ShowToPlayersButton'
 import { HostButton } from '../features/campaigns/HostButton'
 import { QuestLog } from '../features/campaigns/QuestLog'
+import { SessionLogPanel } from '../features/campaigns/SessionLogPanel'
 import { QuestRewardNotice } from '../features/player/QuestRewardNotice'
 import { QuestAnnouncer } from '../features/player/QuestAnnouncer'
 import { DmInitiativeTool } from '../features/campaigns/DmInitiativeTool'
@@ -580,6 +581,17 @@ function ShowcaseScene({ scene }: { scene: string }): JSX.Element {
   if (scene === 'npc') return <NpcShot />
   if (scene === 'handout') return <HandoutShot />
   if (scene === 'quests') return <QuestsShot />
+  if (scene === 'sessionlog')
+    return (
+      <div style={{ height: '100vh', display: 'grid', gridTemplateColumns: '420px 420px', gap: 24, padding: 24, background: 'var(--bg-surface)' }}>
+        <div className="gb-card" style={{ padding: 0, height: 600, display: 'flex', flexDirection: 'column' }}>
+          <SessionLogPanel sessionId={null} campaignId="camp" isDm />
+        </div>
+        <div className="gb-card" style={{ padding: 0, height: 600, display: 'flex', flexDirection: 'column' }}>
+          <SessionLogPanel sessionId="s" campaignId="camp" isDm={false} />
+        </div>
+      </div>
+    )
   if (scene === 'initiative') return <InitiativeShot />
   if (scene === 'audio') return <AudioShot />
   if (scene === 'cues') return <CuesShot />

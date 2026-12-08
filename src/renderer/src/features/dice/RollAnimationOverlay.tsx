@@ -841,9 +841,9 @@ export function RollAnimationOverlay(): JSX.Element | null {
       resolvePendingRoll(entry)
     } else if (current.kind === 'pending-damage') {
       pendingSessionIdRef.current = current.sessionId
-      const entry = performRoll(current.sessionId, current.rollerId, current.rollerName, current.groups, current.modifier, false, true)
+      const entry = performRoll(current.sessionId, current.rollerId, current.rollerName, current.groups, current.modifier, false, true, current.label)
       if (entry.total !== null) current.onRolled?.(entry.total)
-      resolvePendingRoll({ ...entry, label: current.label })
+      resolvePendingRoll(entry)
     }
   }
 

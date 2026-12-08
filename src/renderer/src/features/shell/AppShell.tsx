@@ -62,6 +62,7 @@ import { useEncounter } from '../combat/encounterStore'
 import { useTestPlayerSheets } from '../combat/useTestPlayerSheets'
 import { ClassicToolButtons, openClassicTool, type ClassicToolKind } from '../classic/ClassicToolButtons'
 import { QuestLog } from '../campaigns/QuestLog'
+import { SessionLogPanel } from '../campaigns/SessionLogPanel'
 import { ReputationTracker } from '../campaigns/ReputationTracker'
 import { WorldMap } from '../campaigns/WorldMap'
 import { TimerPanel } from '../canvas/SessionTimer'
@@ -458,6 +459,7 @@ export function AppShell({ displayName }: AppShellProps): JSX.Element {
         quests: <QuestLog sessionId={null} campaignId={campaignId} readOnly={false} noteTitles={noteTitles} onOpenNote={onOpenNote} />,
         reputation: <ReputationTracker sessionId={null} campaignId={campaignId} readOnly={false} noteTitles={noteTitles} onOpenNote={onOpenNote} />,
         worldmap: <WorldMap sessionId={null} campaignId={campaignId} readOnly={false} noteTitles={noteTitles} onOpenNote={onOpenNote} onOpenTool={openClassicTool} />,
+        sessionlog: <SessionLogPanel sessionId={null} campaignId={campaignId} isDm />,
         timer: <TimerPanel />,
         browser: <BrowserPanel />
       }
@@ -495,6 +497,7 @@ export function AppShell({ displayName }: AppShellProps): JSX.Element {
       ),
       reputation: <ReputationTracker sessionId={playerSessionId} campaignId={campaignId} readOnly onOpenNote={onOpenNote} />,
       worldmap: <WorldMap sessionId={playerSessionId} campaignId={campaignId} readOnly onOpenNote={onOpenNote} onOpenTool={openClassicTool} />,
+      sessionlog: <SessionLogPanel sessionId={playerSessionId} campaignId={campaignId} isDm={false} />,
       browser: <BrowserPanel />
     }
   }

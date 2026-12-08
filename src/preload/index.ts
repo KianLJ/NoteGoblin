@@ -188,6 +188,9 @@ const api: AppApi = {
       return () => ipcRenderer.removeListener('ws:board-presence', listener)
     }
   },
+  sessionLogs: {
+    get: (campaignId, sessionId) => ipcRenderer.invoke('sessionLogs:get', campaignId, sessionId)
+  },
   stash: {
     get: (campaignId, sessionId) => ipcRenderer.invoke('stash:get', campaignId, sessionId),
     change: (campaignId, change, sessionId) => ipcRenderer.invoke('stash:change', campaignId, change, sessionId)

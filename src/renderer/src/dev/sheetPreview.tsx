@@ -14,6 +14,7 @@ import { emptyCharacterSheet, type CharacterSheetData } from '@shared/dnd5e'
 import { defaultCalendarConfig } from '@shared/calendar'
 import { questsForPlayer, type CampaignQuests } from '@shared/quests'
 import { applyStashChange, type CampaignStash } from '@shared/stash'
+import { endSessionLog, logInitiative, logJoin, logRoll, logScene, newSessionLog, sessionLogForPlayer, type SessionLog } from '@shared/sessionLog'
 import { normalizeReputation, reputationForPlayer, type CampaignReputation } from '@shared/reputation'
 import { mapsForPlayer, normalizeMaps, type CampaignMaps } from '@shared/worldMap'
 import { setActivePacks } from '@shared/content/sheet'
@@ -741,11 +742,34 @@ const handoutsApi = {
     return () => handoutListeners.delete(l)
   }
 }
+// ?showcase=sessionlog: two sessions written by the same calls the DM's app makes while hosting; a player (a session id) gets their own dice.
+function sampleSessionLogs(): SessionLog[] {
+  const at = (day: number, min: number): string => new Date(Date.UTC(2026, 10, day, 19, min)).toISOString()
+  const d20 = (rollerId: string, rollerName: string, face: number, extra = {}) => ({ id: `${rollerId}${face}${Math.random()}`, rollerId, rollerName, formula: 'd20', groups: [{ sides: 20 as const, results: [face] }], modifier: 0, total: face, private: false, createdAt: '', ...extra })
+  const fighter = (id: string, name: string, kind: 'player' | 'monster', currentHp = 10) => ({ id, name, kind, initiative: 10, maxHp: 10, currentHp, ac: 12, ...emptyCombatant() })
+  const first = newSessionLog('a', at(3, 0))
+  logJoin(first, 'u1', 'Kian', 'Gelden', at(3, 2))
+  logJoin(first, 'u2', 'Jun', 'Mira', at(3, 5))
+  logScene(first, 'd1', 'Into the Sunken Crypt', 0, at(3, 10))
+  logScene(first, 'd1', 'Into the Sunken Crypt', 1, at(3, 40))
+  for (const [id, name, face] of [['u1', 'Kian', 20], ['u1', 'Kian', 7], ['u2', 'Jun', 1], ['u2', 'Jun', 14], ['dm', 'The DM', 20]] as const) logRoll(first, d20(id, name, face), at(3, 50))
+  logRoll(first, { ...d20('u1', 'Kian', 0), groups: [{ sides: 6, results: [5, 4] }], total: 12, damage: true }, at(3, 55))
+  logInitiative(first, { round: 1, turnIndex: 0, combatants: [fighter('g1', 'Goblin', 'monster'), fighter('g2', 'Goblin Boss', 'monster'), fighter('p1', 'Gelden', 'player')], deathSavesPrivate: false, dismembermentEnabled: false }, at(3, 60))
+  logInitiative(first, { round: 4, turnIndex: 1, combatants: [fighter('g1', 'Goblin', 'monster', 0), fighter('g2', 'Goblin Boss', 'monster', 0), fighter('p1', 'Gelden', 'player', 0)], deathSavesPrivate: false, dismembermentEnabled: false }, at(3, 80))
+  endSessionLog(first, at(3, 195))
+  const second = newSessionLog('b', at(10, 0))
+  logJoin(second, 'u1', 'Kian', 'Gelden', at(10, 1))
+  logRoll(second, d20('u1', 'Kian', 1), at(10, 20))
+  return [second, first]
+}
+const sessionLogsApi = {
+  get: async (_c: string, sessionId?: string) => ({ ok: true, data: sessionId ? sampleSessionLogs().map((l) => sessionLogForPlayer(l, 'u1')) : sampleSessionLogs() })
+}
 // No update in the preview: the header's update status just stays quiet.
 const updatesApi = { getStatus: async () => ({ state: 'idle' }), onStatus: () => () => {}, check: async () => {}, install: async () => {} }
 ;(window as unknown as { goblin: unknown }).goblin = new Proxy(
   {},
-  { get: (_t, key) => (key === 'identity' ? identityApi : key === 'messages' ? messagesApi : key === 'relay' ? relayApi : key === 'packs' ? packsApi : key === 'campaignPacks' ? campaignPacksApi : key === 'music' ? musicApi : key === 'calendar' ? calendarApi : key === 'vehicles' ? vehiclesApi : key === 'battleMap' ? battleMapApi : key === 'initiative' ? initiativeApi : key === 'characters' ? charactersApi : key === 'handouts' ? handoutsApi : key === 'quests' ? questsApi : key === 'stash' ? stashApi : key === 'reputation' ? reputationApi : key === 'worldMap' ? worldMapApi : key === 'campaigns' ? campaignsApi : key === 'props' ? propsApi : key === 'boards' ? boardsApi : key === 'updates' ? updatesApi : base[key]) }
+  { get: (_t, key) => (key === 'identity' ? identityApi : key === 'messages' ? messagesApi : key === 'relay' ? relayApi : key === 'packs' ? packsApi : key === 'campaignPacks' ? campaignPacksApi : key === 'music' ? musicApi : key === 'calendar' ? calendarApi : key === 'vehicles' ? vehiclesApi : key === 'battleMap' ? battleMapApi : key === 'initiative' ? initiativeApi : key === 'characters' ? charactersApi : key === 'handouts' ? handoutsApi : key === 'quests' ? questsApi : key === 'stash' ? stashApi : key === 'sessionLogs' ? sessionLogsApi : key === 'reputation' ? reputationApi : key === 'worldMap' ? worldMapApi : key === 'campaigns' ? campaignsApi : key === 'props' ? propsApi : key === 'boards' ? boardsApi : key === 'updates' ? updatesApi : base[key]) }
 )
 
 // A demo pack with a starship, for the vehicles preview's "Add a vehicle".

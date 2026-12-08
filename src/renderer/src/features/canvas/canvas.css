@@ -1894,6 +1894,81 @@ body.gb-canvas-dragging .gb-canvas-node-body {
   outline-offset: -2px;
 }
 
+/* The session log (SessionLogPanel.tsx): one fold-out per session, on the stash's layout. */
+.gb-session-log-empty {
+  padding: var(--space-3);
+}
+
+.gb-session-log-entry {
+  flex: none;
+  padding: 8px 10px;
+  border: 1px solid var(--border-subtle);
+  border-left: 3px solid color-mix(in srgb, var(--quest) 55%, var(--border-subtle));
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-raised);
+}
+
+.gb-session-log-entry summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  cursor: pointer;
+}
+
+.gb-session-log-lines {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  font-size: 12.5px;
+}
+
+.gb-session-log-lines li + li {
+  margin-top: 2px;
+}
+
+.gb-session-log-totals {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+
+.gb-session-log-totals dt {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.gb-session-log-totals dd {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.gb-session-log-dice {
+  width: 100%;
+  margin-top: 4px;
+  border-collapse: collapse;
+  font-size: 12.5px;
+}
+
+.gb-session-log-dice th,
+.gb-session-log-dice td {
+  padding: 3px 6px;
+  border-bottom: 1px solid var(--border-subtle);
+  text-align: right;
+}
+
+.gb-session-log-dice th:first-child {
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.gb-session-log-dice thead th {
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
 /* The party stash (PartyStash.tsx). */
 .gb-stash {
   display: flex;

@@ -7,6 +7,7 @@ import { CalendarRepo, type CalendarRow } from '../repositories/calendarRepo'
 import { VehiclesRepo } from '../repositories/vehiclesRepo'
 import { normalizeQuests, questsForPlayer, type CampaignQuests } from '@shared/quests'
 import { applyStashChange, normalizeStash, type CampaignStash } from '@shared/stash'
+import { endSessionLog, normalizeSessionLog, sessionLogForPlayer, type SessionLog } from '@shared/sessionLog'
 import { normalizeReputation, reputationForPlayer, type CampaignReputation } from '@shared/reputation'
 import { mapsForPlayer, normalizeMaps, type CampaignMaps, type WorldMapDoc } from '@shared/worldMap'
 import { imageIdOf } from '@shared/battleMap'
@@ -377,6 +378,7 @@ export function deleteCampaign(db: DatabaseType, campaignId: string, userId: str
   new VehiclesRepo(db).remove(campaignId)
   db.prepare('DELETE FROM campaign_quests WHERE campaign_id = ?').run(campaignId)
   db.prepare('DELETE FROM campaign_stash WHERE campaign_id = ?').run(campaignId)
+  db.prepare('DELETE FROM campaign_session_logs WHERE campaign_id = ?').run(campaignId)
   db.prepare('DELETE FROM campaign_reputation WHERE campaign_id = ?').run(campaignId)
   db.prepare('DELETE FROM campaign_maps WHERE campaign_id = ?').run(campaignId)
   db.prepare('DELETE FROM campaign_map_images WHERE campaign_id = ?').run(campaignId)
@@ -476,6 +478,7 @@ export const CAMPAIGN_EXTRA_TABLES = [
   'campaign_battlemaps',
   'campaign_quests',
   'campaign_stash',
+  'campaign_session_logs',
   'campaign_boards',
   'campaign_reputation',
   'campaign_maps',
@@ -1755,6 +1758,52 @@ export function changeStash(db: DatabaseType, campaignId: string, userId: string
      ON CONFLICT(campaign_id) DO UPDATE SET stash_json = excluded.stash_json, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`
   ).run(campaignId, JSON.stringify(result.stash))
   return { ok: true, data: result.stash }
+}
+
+/** The campaign's past sessions, newest first: all of each for the DM; for a player, the shared part and their own dice. */
+export function getSessionLogs(db: DatabaseType, campaignId: string, userId: string): ServiceResult<SessionLog[]> {
+  const member = requireMember(db, campaignId, userId)
+  if ('error' in member) return member.error
+  const rows = db.prepare('SELECT log_json FROM campaign_session_logs WHERE campaign_id = ? ORDER BY started_at DESC').all(campaignId) as Array<{ log_json: string }>
+  const logs = rows.flatMap((r) => {
+    try {
+      const log = normalizeSessionLog(JSON.parse(r.log_json))
+      return log ? [log] : []
+    } catch {
+      return []
+    }
+  })
+  return { ok: true, data: member.campaign.dm_user_id === userId ? logs : logs.map((l) => sessionLogForPlayer(l, userId)) }
+}
+
+/** Writes one session's log as it stands — the DM's own app recording its session (sessionHost.ts), so no one else's to check. */
+export function saveSessionLog(db: DatabaseType, campaignId: string, log: SessionLog): void {
+  db.prepare(
+    `INSERT INTO campaign_session_logs (id, campaign_id, log_json, started_at, ended_at) VALUES (?, ?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET log_json = excluded.log_json, ended_at = excluded.ended_at, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')`
+  ).run(log.id, campaignId, JSON.stringify(log), log.startedAt, log.endedAt)
+}
+
+/** Sessions the app closed in the middle of (it quit, or crashed): over at the last thing that happened in them. */
+export function closeOpenSessionLogs(db: DatabaseType): void {
+  const rows = db.prepare('SELECT campaign_id, log_json FROM campaign_session_logs WHERE ended_at IS NULL').all() as Array<{ campaign_id: string; log_json: string }>
+  for (const row of rows) {
+    let log: SessionLog | null = null
+    try {
+      log = normalizeSessionLog(JSON.parse(row.log_json))
+    } catch {
+      /* unreadable: left as it is */
+    }
+    if (!log) continue
+    endSessionLog(log, log.lastAt)
+    saveSessionLog(db, row.campaign_id, log)
+  }
+}
+
+/** A session deck's title, for the log ('' if it's gone). */
+export function sessionDeckTitle(db: DatabaseType, deckId: string): string {
+  const row = db.prepare('SELECT title FROM session_decks WHERE id = ?').get(deckId) as { title: string } | undefined
+  return row?.title ?? ''
 }
 
 // Shared collections change many times a second while someone drags or types, so the current copy lives in memory

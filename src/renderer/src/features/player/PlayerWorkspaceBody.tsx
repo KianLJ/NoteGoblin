@@ -33,6 +33,7 @@ import { QuestRewardNotice } from './QuestRewardNotice'
 import { QuestAnnouncer } from './QuestAnnouncer'
 import { addCoins, takeCoins } from '@shared/quests'
 import { QuestLog } from '../campaigns/QuestLog'
+import { SessionLogPanel } from '../campaigns/SessionLogPanel'
 import { useCanvasEntries } from '../canvas/canvasEntries'
 import { entryItems } from '../canvas/entryItems'
 import { Modal } from '../../ui/Modal'
@@ -305,6 +306,7 @@ export function PlayerWorkspaceBody({
       />
     ),
     // Only the quests the DM has shown the party.
+    sessionlog: <SessionLogPanel sessionId={sessionId} campaignId={!isOffline ? (activeCampaign?.id ?? null) : null} isDm={false} />,
     quests: (
       <QuestLog
         sessionId={sessionId}
