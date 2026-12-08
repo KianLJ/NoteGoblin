@@ -11,15 +11,17 @@ export function openCodexEntry(from: HTMLElement, ref: CodexRef): void {
   from.dispatchEvent(new CustomEvent(OPEN_CODEX_ENTRY_EVENT, { bubbles: true, detail: ref }))
 }
 
-interface Choice extends CodexRef {
+export interface Choice extends CodexRef {
   group: string
   hint: string
+  /** A magic item's rarity, as the Codex words it. */
+  rarity?: string
 }
 
 const MAX_SHOWN = 40
 
 /** Every item the Codex has: SRD weapons, armour and gear, SRD magic items, and the active packs' items. */
-function useItemChoices(): Choice[] {
+export function useItemChoices(): Choice[] {
   const { packs, registry } = useActivePackRegistry()
   return useMemo(() => {
     const gear: Choice[] = EQUIPMENT.map((e) => ({
@@ -29,10 +31,10 @@ function useItemChoices(): Choice[] {
       group: e.category === 'Weapon' ? 'Weapons' : e.category === 'Armor' ? 'Armour' : 'Gear',
       hint: [e.damageDice ? `${e.damageDice} ${e.damageType ?? ''}`.trim() : '', e.cost].filter(Boolean).join(' · ')
     }))
-    const magic: Choice[] = MAGIC_ITEMS.map((m) => ({ kind: 'magicItem', id: m.id, name: m.name, group: 'Magic items', hint: [m.rarity, m.category].filter(Boolean).join(' · ') }))
+    const magic: Choice[] = MAGIC_ITEMS.map((m) => ({ kind: 'magicItem', id: m.id, name: m.name, group: 'Magic items', hint: [m.rarity, m.category].filter(Boolean).join(' · '), rarity: m.rarity }))
     const homebrew: Choice[] = codexEntries(registry, packs)
       .filter((e) => e.kind === 'items')
-      .map((e) => ({ kind: 'homebrew', id: e.key, name: e.name, group: 'Homebrew items', hint: e.packName }))
+      .map((e) => ({ kind: 'homebrew', id: e.key, name: e.name, group: 'Homebrew items', hint: e.packName, rarity: e.fields.find((f) => f.label === 'Rarity')?.value }))
     return [...homebrew, ...magic, ...gear]
   }, [packs, registry])
 }

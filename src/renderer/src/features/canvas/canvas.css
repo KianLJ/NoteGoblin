@@ -1950,6 +1950,41 @@ body.gb-canvas-dragging .gb-canvas-node-body {
   margin-top: 6px;
 }
 
+.gb-loot-start,
+.gb-loot-coins,
+.gb-loot-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.gb-loot-tier {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.gb-loot {
+  margin-top: 10px;
+  padding: 8px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+}
+
+.gb-loot-coin {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.gb-loot-cancel {
+  margin-left: auto;
+}
+
 .gb-stash-list {
   display: flex;
   flex-direction: column;
