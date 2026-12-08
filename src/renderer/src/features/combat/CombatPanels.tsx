@@ -189,6 +189,25 @@ export function hpChange(currentHp: number, tempHp: number, maxHp: number, amoun
   return { currentHp: Math.max(0, currentHp - (amount - fromTemp)), tempHp: tempHp - fromTemp }
 }
 
+// Temporary hit points sent to a player's sheet, and what the sheet said then: until the sheet catches up, the next
+// hit comes off what was sent (two quick hits both took from the old amount).
+const sentTemp = new Map<string, { value: number; sheetWas: number }>()
+
+/**
+ * A party member's hit point change in the fight: off their sheet's temporary hit points first (sent to the sheet
+ * when they change). Returns their new current hit points, for the fight (useCombatSheetSync sends those on).
+ */
+export function playerHpChange(userId: string, sheetTemp: number, currentHp: number, maxHp: number, amount: number, kind: 'damage' | 'heal' | 'temp'): number {
+  const sent = sentTemp.get(userId)
+  const temp = sent && sent.sheetWas === sheetTemp ? sent.value : sheetTemp
+  const next = hpChange(currentHp, temp, maxHp, amount, kind)
+  if (next.tempHp !== temp) {
+    sentTemp.set(userId, { value: next.tempHp, sheetWas: sheetTemp })
+    void window.goblin.characters.setPlayerHp(userId, { tempHp: next.tempHp })
+  }
+  return next.currentHp
+}
+
 const btn = { fontSize: 12, padding: '4px 10px' } as const
 const tabButton = (on: boolean): React.CSSProperties => ({
   border: 0,

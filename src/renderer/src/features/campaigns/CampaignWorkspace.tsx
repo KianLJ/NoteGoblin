@@ -373,7 +373,7 @@ export function CampaignWorkspace({
 
   const tools: ToolContents = {
     ...sharedTools,
-    dice: <DiceTray sessionId={hostedSessionId ?? null} />,
+    dice: <DiceTray sessionId={hostedSessionId ?? null} canApply />,
     notes: (
       <NoteSidebar
         notes={notes ?? []}

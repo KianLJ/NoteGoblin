@@ -896,3 +896,102 @@
   color: inherit;
   cursor: pointer;
 }
+
+/* A roll picked from the roll log (dice/damageFromRoll.tsx): its options, and the concentration saves it asked for. */
+.it-dmgroll {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+.it-dmgroll-pick,
+.it-dmgroll-check {
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-md);
+  background: var(--accent-subtle);
+  padding: 6px 8px;
+  font-size: 12px;
+}
+.it-dmgroll-pick {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.it-dmgroll-head,
+.it-dmgroll-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.it-dmgroll-head span {
+  flex: 1;
+  color: var(--text-secondary);
+}
+.it-dmgroll-head .it-icon-btn,
+.it-dmgroll-check .it-icon-btn {
+  width: 24px;
+  height: 24px;
+}
+.it-dmgroll-check {
+  border-color: var(--warning, var(--accent));
+}
+.it-dmgroll-check > span {
+  flex: 1;
+}
+.it-dmgroll-opts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.it-dmgroll-hint {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.it-dmgroll-act {
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-raised);
+  color: var(--accent-hover);
+  font: inherit;
+  font-size: 11px;
+  padding: 3px 8px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.it-seg {
+  display: inline-flex;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+.it-seg button {
+  border: 0;
+  background: var(--bg-surface-raised);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 11px;
+  padding: 3px 8px;
+  cursor: pointer;
+}
+.it-seg button + button {
+  border-left: 1px solid var(--border-subtle);
+}
+.it-seg button.it-seg--on {
+  background: var(--accent);
+  color: var(--accent-contrast, #fff);
+}
+/* Covers the row while a roll is picked: a click applies it. */
+.it-apply {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  cursor: crosshair;
+}
+.it-apply:hover,
+.it-apply:focus-visible {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  outline: 1px solid var(--accent);
+}

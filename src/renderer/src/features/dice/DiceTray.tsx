@@ -4,10 +4,13 @@ import { Button } from '../../ui/Button'
 import { clearDiceLog, ensureDiceLogListening, getDiceLog, performRoll, subscribeDiceLog } from './diceLogStore'
 import { XIcon } from '../../ui/icons'
 import { NumField } from '../../ui/NumField'
+import { canApplyRoll, togglePickedRoll, usePickedRoll } from './damageFromRoll'
 
 interface DiceTrayProps {
   /** The hosted (DM) or joined (player) session id — null when neither, in which case the tray still rolls and logs locally, it just has no one to share with. */
   sessionId: string | null
+  /** The DM's tray: a roll's total can be picked and clicked onto someone in the fight (see damageFromRoll.tsx). */
+  canApply?: boolean
 }
 
 const EMPTY_POOL: Record<DieSides, number> = { 4: 0, 6: 0, 8: 0, 10: 0, 12: 0, 20: 0, 100: 0 }
@@ -27,7 +30,8 @@ const EMPTY_POOL: Record<DieSides, number> = { 4: 0, 6: 0, 8: 0, 10: 0, 12: 0, 2
  * immediately (no round trip needed to see your own result); everyone
  * else's arrive via `onRoll` as they happen.
  */
-export function DiceTray({ sessionId }: DiceTrayProps): JSX.Element {
+export function DiceTray({ sessionId, canApply = false }: DiceTrayProps): JSX.Element {
+  const picked = usePickedRoll()
   const [pool, setPool] = useState<Record<DieSides, number>>(EMPTY_POOL)
   const [modifier, setModifier] = useState(0)
   const [isPrivate, setIsPrivate] = useState(false)
@@ -151,18 +155,18 @@ export function DiceTray({ sessionId }: DiceTrayProps): JSX.Element {
           </button>
         )}
         {log.map((entry) => (
-          <RollLogRow key={entry.id} entry={entry} isMine={entry.rollerId === myId} />
+          <RollLogRow key={entry.id} entry={entry} isMine={entry.rollerId === myId} picked={picked?.entryId === entry.id} onPick={canApply && canApplyRoll(entry) ? () => togglePickedRoll(entry) : undefined} />
         ))}
       </div>
     </div>
   )
 }
 
-function RollLogRow({ entry, isMine }: { entry: DiceRollLogEntry; isMine: boolean }): JSX.Element {
+function RollLogRow({ entry, isMine, picked, onPick }: { entry: DiceRollLogEntry; isMine: boolean; picked: boolean; onPick?: () => void }): JSX.Element {
   const masked = entry.private && entry.total === null && !isMine
   const time = new Date(entry.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
   return (
-    <div className="gb-card" style={{ padding: 'var(--space-2) var(--space-3)' }}>
+    <div className="gb-card" style={{ padding: 'var(--space-2) var(--space-3)', ...(picked ? { borderColor: 'var(--accent)' } : {}) }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, flexWrap: 'wrap' }}>
         <strong style={{ fontSize: 13 }}>{entry.rollerName}</strong>
         <span style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
@@ -182,6 +186,17 @@ function RollLogRow({ entry, isMine }: { entry: DiceRollLogEntry; isMine: boolea
           <div style={{ display: 'flex', alignItems: 'baseline', gap: 6, marginTop: 2, flexWrap: 'wrap' }}>
             <span style={{ fontSize: 18, fontWeight: 700, color: 'var(--accent)' }}>{entry.total}</span>
             <span style={{ fontSize: 11, color: 'var(--text-muted)' }}>{formatBreakdown(entry)}</span>
+            {onPick && (
+              <button
+                type="button"
+                onClick={onPick}
+                aria-pressed={picked}
+                title={picked ? 'Stop applying this roll' : 'Take this off someone (or heal them): then click them in the initiative tracker or on the map'}
+                style={{ ...applyBtnStyle, ...(picked ? { background: 'var(--accent)', color: 'var(--accent-contrast, #fff)' } : {}) }}
+              >
+                {picked ? 'Applying' : 'Apply'}
+              </button>
+            )}
             {entry.dc != null && (
               <span
                 className="gb-badge"
@@ -195,6 +210,17 @@ function RollLogRow({ entry, isMine }: { entry: DiceRollLogEntry; isMine: boolea
       )}
     </div>
   )
+}
+
+const applyBtnStyle: CSSProperties = {
+  marginLeft: 'auto',
+  border: '1px solid var(--accent)',
+  borderRadius: 'var(--radius-sm)',
+  background: 'none',
+  color: 'var(--accent-hover)',
+  fontSize: 11,
+  padding: '2px 8px',
+  cursor: 'pointer'
 }
 
 const dieButtonStyle: CSSProperties = {

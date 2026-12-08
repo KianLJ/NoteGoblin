@@ -92,7 +92,7 @@ export function RightPanel({
             <ConnectedPlayersList sessionId={sessionId} campaignId={campaignId} playerCharacters={playerCharacters} onSelectPlayer={onSelectPlayer} />
           </div>
           <div style={{ display: tab === 'dice' ? 'block' : 'none', height: '100%' }}>
-            <DiceTray sessionId={sessionId} />
+            <DiceTray sessionId={sessionId} canApply />
           </div>
           <div style={{ display: tab === 'calendar' ? 'block' : 'none', height: '100%' }}>
             {/* Always the local/direct path, never the hosted session id — `sessionId` here means

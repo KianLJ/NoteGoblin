@@ -32,7 +32,8 @@ import { canRedoBattleMap, canUndoBattleMap, redoBattleMap, setLibrary, switchBa
 import { loadSavedEncounters } from '../../data/savedEncounters'
 import { initiativeModifierFor } from '../campaigns/InitiativeTracker'
 import { playSfx } from '../audio/soundEffects'
-import { CharacterTabs, HpControls, InitiativeField, MonsterAbilities, Stat, hpChange } from './CombatPanels'
+import { CharacterTabs, HpControls, InitiativeField, MonsterAbilities, Stat, playerHpChange } from './CombatPanels'
+import { applyPickedRoll } from '../dice/damageFromRoll'
 import { ConfirmButton } from '../../ui/ConfirmButton'
 import { ResizableSidebar } from '../../ui/ResizableSidebar'
 import { BattleMapView, HideToggle, LockToggle, type MapTool, type Sight, type WallDraw } from './BattleMapView'
@@ -250,22 +251,12 @@ export function CombatView({ sessionId, campaignId, playerCharacters }: CombatVi
    * repaired past full, and its hull follows. A player's comes off their
    * temporary hit points first, and their sheet follows (useCombatSheetSync).
    */
-  // Temporary hit points sent to a player's sheet, and what the sheet said then: until the sheet catches up, the next
-  // hit comes off what was sent (two quick hits both took from the old amount).
-  const sentTemp = useRef(new Map<string, { value: number; sheetWas: number }>())
   function changeHp(c: Combatant, amount: number, kind: 'damage' | 'heal' | 'temp'): void {
     if (!(amount > 0)) return
     const character = characterOf(c)
     if (character && c.userId) {
-      const sheetTemp = character.tempHp ?? 0
-      const sent = sentTemp.current.get(c.userId)
-      const temp = sent && sent.sheetWas === sheetTemp ? sent.value : sheetTemp
-      const next = hpChange(c.currentHp, temp, c.maxHp, amount, kind)
-      if (next.tempHp !== temp) {
-        sentTemp.current.set(c.userId, { value: next.tempHp, sheetWas: sheetTemp })
-        void window.goblin.characters.setPlayerHp(c.userId, { tempHp: next.tempHp })
-      }
-      if (next.currentHp !== c.currentHp) setEncounter((s) => withCombatantHp(s, c.id, next.currentHp))
+      const next = playerHpChange(c.userId, character.tempHp ?? 0, c.currentHp, c.maxHp, amount, kind)
+      if (next !== c.currentHp) setEncounter((s) => withCombatantHp(s, c.id, next))
       return
     }
     if (kind === 'temp') return
@@ -363,7 +354,13 @@ export function CombatView({ sessionId, campaignId, playerCharacters }: CombatVi
             combatants={shownCombatants}
             turnId={turnId}
             selectedId={selectedId}
-            onSelect={setSelectedId}
+            // A roll picked from the roll log comes off whoever is clicked, instead of picking them.
+            onSelect={(id) => {
+              const c = id ? encounter.combatants.find((x) => x.id === id) : undefined
+              const applied = c && !playAs ? applyPickedRoll(c, changeHp) : null
+              if (applied) setHint(applied)
+              else setSelectedId(id)
+            }}
             // Blockers belong to the Props tool, but they're drawn and picked the way walls are.
             tool={tool === 'props' && propMode !== 'place' ? 'walls' : tool}
             newLight={newLight}
