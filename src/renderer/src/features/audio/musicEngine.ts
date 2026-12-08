@@ -1,6 +1,6 @@
 import { MUSIC_LIBRARY, findTrack, type MusicTrack } from '../../data/musicLibrary'
 import { getMix, getStoredMusicVolume, onMixChange, setMusicVolume, getStoredMusicBroadcastEnabled } from './soundSettings'
-import { getCustomTracks, findCustomTrack, findCustomTrackGroupId } from './customMusicStore'
+import { getCustomTracks, findCustomTrack, findCustomTrackGroupId, allCustomTracks } from './customMusicStore'
 import { switchAmbientMood } from './ambientEngine'
 import { getElementVolume, releaseElement, setElementVolume } from './elementVolume'
 
@@ -303,6 +303,13 @@ export function playSpecificTrack(trackId: string, fadeMs: number, sessionId: st
   setTrack(trackId, fadeMs)
   const target = effectiveSessionId(sessionId)
   if (target) void window.goblin.music.broadcast(trackId, fadeMs)
+}
+
+/** DM-only — any song from any mood (yours too), never the one already playing; then on like playSpecificTrack. */
+export function playRandomSong(fadeMs: number, sessionId: string | null): void {
+  const all = [...MUSIC_LIBRARY.flatMap((g) => g.tracks), ...allCustomTracks()].filter((t) => t.id !== currentTrackId)
+  if (all.length === 0) return
+  playSpecificTrack(all[Math.floor(Math.random() * all.length)].id, fadeMs, sessionId)
 }
 
 /** DM-only — pause fades out and holds position in place; resume fades the same element back in from exactly there, never restarting the track. Both sync to every connected player while hosting and broadcasting. */

@@ -53,6 +53,41 @@ export interface WhatsNewPost {
 /** Newest first. Each version's post shows once you're running that version (it needs a CHANGELOG entry too). */
 export const WHATS_NEW_POSTS: WhatsNewPost[] = [
   {
+    version: '0.25.0',
+    title: 'Fights that run themselves',
+    intro: 'Less bookkeeping in a fight, loot when it’s over, NPCs you can keep in your head, and a record of every session.',
+    sections: [
+      {
+        heading: 'Apply a roll',
+        body: 'Every damage or healing roll in the dice tray has an Apply button. Press it, choose full, half, double or none, then click whoever it hits: a creature in the turn order or a token on the battle map. It stays picked, so a fireball can be applied to everyone it caught, until you press Esc. If the target was concentrating, it asks for their Constitution save: a player gets the roll on their screen, and a monster rolls it for you.'
+      },
+      {
+        heading: 'Conditions that wear off',
+        body: 'When you give someone a condition, say how long it lasts: some rounds, until the end of its next turn, a minute, ten minutes, or until the start of someone’s turn. The chip shows a clock and the rounds left, they count down as turns pass, and the condition comes off by itself when it runs out, with a note and an Undo in case you wanted it to stay.'
+      },
+      {
+        heading: 'Spell areas that ask for saves',
+        body: 'Place a cone, sphere, line or cube on the battle map and its options list everyone inside it. Ask for saves picks the ability and DC: players inside are asked to roll, monsters roll from their statblock, and each shows Passed or Failed. Pair it with Apply a roll for half damage on a save.'
+      },
+      {
+        heading: 'Loot, rolled for you',
+        body: 'The party stash has a Roll loot button. It rolls coins and a chance at magic items, scaled to the fight you just ran, from NoteGoblin’s own treasure tables. Change the coins, drop or re-roll items, then send it all to the stash in one go.'
+      },
+      {
+        heading: 'NPC quick cards',
+        body: 'NPCs in the Codex now have a quick card: their hook, voice and mannerisms, what they want, what they’re hiding, where they’re found and the notes about them. Write [[Name]] in a note and it opens their card. Stuck for one? Describe them in a line, press Fill it in, and the goblin drafts the rest for you to keep or change. Show to players sends the card without its secrets.'
+      },
+      {
+        heading: 'A log of every session',
+        body: 'While you host, NoteGoblin writes the session down: who came and which characters they played, the scenes you showed, the fights you ran and who went down, and everyone’s dice, natural 20s and 1s included. The Session log box lists your past sessions with totals across them all, and players can read it too, with their own rolls.'
+      },
+      {
+        heading: 'And a random song',
+        body: 'The music player has a Random song button for when you just want something to play: any song, from any mood, your own included.'
+      }
+    ]
+  },
+  {
     version: '0.24.6',
     title: 'Made for fingers',
     intro: 'Touch screens get the controls a mouse has, and reputation gets ranges of its own.',

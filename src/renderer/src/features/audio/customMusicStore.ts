@@ -27,6 +27,11 @@ export function getCustomTracks(groupId: string): MusicTrack[] {
   return tracksByGroup[groupId] ?? []
 }
 
+/** Every custom song, whatever mood it's in. */
+export function allCustomTracks(): MusicTrack[] {
+  return Object.values(tracksByGroup).flat()
+}
+
 export function findCustomTrack(trackId: string): MusicTrack | undefined {
   for (const tracks of Object.values(tracksByGroup)) {
     const found = tracks.find((t) => t.id === trackId)

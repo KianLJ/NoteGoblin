@@ -1,27 +1,11 @@
 import { DEFAULT_HIDDEN_LABEL, type SceneMusic, type SessionScene } from '@shared/sessionDeck'
 import type { SavedEncounter } from '../../data/savedEncounters'
 import { useEffect, useReducer, useState } from 'react'
-import { MUSIC_LIBRARY } from '../../data/musicLibrary'
-import { ensureCustomMusicLoaded, getCustomTracks, subscribeCustomMusic, YOUR_MUSIC_GROUP } from '../audio/customMusicStore'
-import { audioGroups, subscribeAudioGroups } from '../audio/audioGroups'
-import { audioName, subscribeAudioNames } from '../audio/audioNames'
+import { ensureCustomMusicLoaded, subscribeCustomMusic } from '../audio/customMusicStore'
+import { subscribeAudioGroups } from '../audio/audioGroups'
+import { subscribeAudioNames } from '../audio/audioNames'
 import { pickMood, playSpecificTrack } from '../audio/musicEngine'
-import { resolveEncounterMonsters } from './SessionTimeline'
-
-/** Every mood a scene can cue, as the Music box lists them: the built-in ones, "Your music", then moods you made. */
-function allMoods(): Array<{ id: string; label: string }> {
-  return [...MUSIC_LIBRARY, { id: YOUR_MUSIC_GROUP, label: 'Your music' }, ...audioGroups('mood')]
-}
-
-/** A mood's name, for a scene card or cue tile. */
-export function moodLabel(moodId: string | null): string | null {
-  return moodId ? (allMoods().find((g) => g.id === moodId)?.label ?? null) : null
-}
-
-/** A mood's songs, yours included, by the names you've given them. */
-function tracksOf(moodId: string): Array<{ id: string; title: string }> {
-  return [...(MUSIC_LIBRARY.find((g) => g.id === moodId)?.tracks ?? []).map((t) => ({ id: t.id, title: audioName(t.id, t.title) })), ...getCustomTracks(moodId)]
-}
+import { allMoods, moodLabel, resolveEncounterMonsters, tracksOf } from './sessionHelpers'
 
 /** Re-renders when songs are added, moods are made or renamed — and loads your added songs if the Music box hasn't yet. */
 function useMusicChanges(): void {
@@ -31,12 +15,6 @@ function useMusicChanges(): void {
     const offs = [subscribeCustomMusic(bump), subscribeAudioGroups(bump), subscribeAudioNames(bump)]
     return () => offs.forEach((off) => off())
   }, [])
-}
-
-/** A music cue's name: its track's title, or its mood's ("Tavern Respite"). */
-export function cueLabel(cue: SceneMusic): string {
-  const track = cue.trackId ? tracksOf(cue.moodId).find((t) => t.id === cue.trackId) : undefined
-  return track?.title ?? moodLabel(cue.moodId) ?? 'Music'
 }
 
 function summary(enc: SavedEncounter): { text: string; xp: number } {

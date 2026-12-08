@@ -7,6 +7,20 @@ export interface ChangelogEntry {
 /** Newest first. Add a new entry here whenever package.json's version is bumped — VersionBadge/Changelog render straight from this list, so a future release just means a new entry at the top. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.25.0',
+    title: 'Fights that run themselves',
+    highlights: [
+      'Apply a roll: in the dice tray, press Apply on a damage or healing roll, then click a creature in the turn order or a token on the battle map. Full, half, double or none, and it stays picked for area spells. A hit on someone concentrating asks for their Constitution save',
+      'Conditions can have a length: a number of rounds, until the end of its next turn, 1 or 10 minutes, or until the start of someone’s turn. They count down as turns go by and come off by themselves, with an Undo',
+      'Spell areas on the battle map list who they cover, and Ask for saves sends the save to players inside and rolls it for monsters, with Passed or Failed for each',
+      'Roll loot from the party stash: coins and a chance at magic items, scaled to the fight you just ran. Change it, drop or re-roll items, then send it to the stash',
+      'NPC quick cards in the Codex: hook, voice and mannerisms, what they want, secrets, where they’re found and linked notes. [[Name]] in a note opens the card, and Fill it in lets the goblin draft one from a single line. Show to players leaves the secrets out',
+      'A Session log box: each session you host is written down, with who came and as whom, the scenes shown, the fights run and everyone’s dice, plus totals across sessions. Players see the shared part and their own rolls',
+      'A Random song button in the music player plays any song from any mood',
+      'Fixed the dev app sometimes reloading two session files back and forth without end'
+    ]
+  },
+  {
     version: '0.24.6',
     title: 'Made for fingers',
     highlights: [

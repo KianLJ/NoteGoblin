@@ -1,40 +1,14 @@
 import { useEffect, useState } from 'react'
 import type { Note } from '@shared/ipc'
 import type { SceneMusic, SessionDeck } from '@shared/sessionDeck'
-import { cueLabel } from './SceneCues'
+import { cueLabel, goLive, playCue, resolveEncounterMonsters, type SessionDecksApi } from './sessionHelpers'
 import type { BestiaryMonster } from '../../data/bestiary'
-import { loadAllMonsters } from '../../data/packMonsters'
 import { loadSavedEncounters, type SavedEncounter } from '../../data/savedEncounters'
-import { playSfx } from '../audio/soundEffects'
-import { getMusicState, pickMood, playSpecificTrack, subscribeMusic } from '../audio/musicEngine'
+import { getMusicState, subscribeMusic } from '../audio/musicEngine'
 import { Button } from '../../ui/Button'
 import { ArrowLeftIcon, ArrowRightIcon, PlusIcon, XIcon } from '../../ui/icons'
 import { PencilIcon } from './icons'
-import type { useSessionDecks } from './useSessionDecks'
 import './sessions.css'
-
-export type SessionDecksApi = ReturnType<typeof useSessionDecks>
-
-export function resolveEncounterMonsters(enc: SavedEncounter): BestiaryMonster[] {
-  const all = loadAllMonsters()
-  return enc.monsterIndexes.map((idx) => all.find((m) => m.index === idx)).filter((m): m is BestiaryMonster => !!m)
-}
-
-/** Plays one of a scene's music cues for the table: its track, or a random one from its mood. */
-export function playCue(cue: SceneMusic, hostedSessionId: string | null): void {
-  if (cue.trackId) playSpecificTrack(cue.trackId, 2500, hostedSessionId)
-  else pickMood(cue.moodId, 2500, hostedSessionId)
-}
-
-/**
- * Moves the live presentation to `index`: the players follow. The scene's own cues (its music, an encounter set to
- * load) run from the DM's workspace as the live scene changes — see CampaignWorkspace.tsx.
- */
-export function goLive(api: SessionDecksApi, deck: SessionDeck, index: number): void {
-  if (!deck.scenes[index]) return
-  if (index !== api.live.sceneIndex) playSfx('sceneAdvance')
-  api.setLiveSceneIndex(index)
-}
 
 /**
  * The DM's Sessions box: every session, to open, present, rename or delete,

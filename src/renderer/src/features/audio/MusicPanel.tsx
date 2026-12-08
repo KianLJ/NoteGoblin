@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { MUSIC_LIBRARY, findTrack } from '../../data/musicLibrary'
 import { ambientLayersFor, isRainLayer, isWindLayer } from '../../data/ambientLibrary'
-import { getMusicState, subscribeMusic, pickMood, playSpecificTrack, togglePlayPause, skipTrack, changeVolume, stopPlayersOnly } from './musicEngine'
+import { getMusicState, subscribeMusic, pickMood, playSpecificTrack, playRandomSong, togglePlayPause, skipTrack, changeVolume, stopPlayersOnly } from './musicEngine'
 import { fadeAmbientLayerLevel, switchAmbientMood, broadcastAmbientLayerLevel } from './ambientEngine'
 import { getStoredMusicVolume, setMusicVolume, getStoredMusicBroadcastEnabled, setMusicBroadcastEnabled, getStoredAmbientLevel, setStoredAmbientLevel } from './soundSettings'
 import {
@@ -337,6 +337,11 @@ export function MusicPanel({ sessionId, campaignId = null }: MusicPanelProps): J
           </button>
           <button type="button" className="ab-round" title="Next song" disabled={!musicState.groupId} onClick={() => skipTrack(1, fadeMs, sessionId)}>
             <SkipIcon direction="next" />
+          </button>
+          <button type="button" className="ab-round" title="Random song, from any mood" aria-label="Random song" onClick={() => playRandomSong(fadeMs, sessionId)}>
+            <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M2 4.5h2.5c2.5 0 4.5 7 7 7H14M2 11.5h2.5c1 0 1.9-1.1 2.7-2.5M9.3 6.5c.7-1.1 1.4-2 2.2-2H14M12 2.5l2 2-2 2M12 9.5l2 2-2 2" />
+            </svg>
           </button>
           <IconPopoverSlider
             title="Crossfade between songs"
