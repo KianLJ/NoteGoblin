@@ -1011,3 +1011,39 @@
   padding: 2px 6px;
   font-size: 12px;
 }
+
+/* On a phone the presenter sits above the scene as one slim strip, instead of floating over its top. */
+@media (max-width: 700px) {
+  .gb-dm-workspace {
+    flex-direction: column;
+  }
+  .gb-dm-workspace > .gb-presenter {
+    position: static;
+    transform: none;
+    flex-shrink: 0;
+    max-width: none;
+    margin: 0;
+    padding: 4px 6px;
+    border-width: 0 0 1px;
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .gb-dm-workspace > .gb-presenter .gb-presenter-main {
+    justify-content: space-between;
+  }
+  .gb-dm-workspace > .gb-presenter .gb-presenter-count {
+    display: none;
+  }
+  /* The cues scroll sideways in one row rather than stacking up. */
+  .gb-dm-workspace > .gb-presenter .gb-presenter-cues {
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+    margin-top: 4px;
+    padding: 4px 2px 2px;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .gb-dm-workspace > .gb-presenter .gb-presenter-cue-group {
+    flex-wrap: nowrap;
+  }
+}

@@ -53,6 +53,25 @@ export interface WhatsNewPost {
 /** Newest first. Each version's post shows once you're running that version (it needs a CHANGELOG entry too). */
 export const WHATS_NEW_POSTS: WhatsNewPost[] = [
   {
+    version: '0.25.2',
+    title: 'Easier on touch, and music that follows you',
+    intro: 'A few fixes for tablets, phones and anyone with more than one computer.',
+    sections: [
+      {
+        heading: 'Never stuck zoomed in',
+        body: 'On a tablet, two fingers now zoom and pan the canvas wherever they land, even on top of a box. If a tool fills the whole screen, pinch it smaller or slide it away as you would the canvas. And double-tap any box’s title bar to zoom right in to it; double-tap again to see everything.'
+      },
+      {
+        heading: 'Scenes on your phone',
+        body: 'While you present on a phone, the presenter is now a slim strip above the scene instead of sitting on top of it, so the scene’s setup and its first lines are always in view. Its music buttons sit in one row you can scroll sideways.'
+      },
+      {
+        heading: 'Your music on every computer',
+        body: 'Songs and sounds you add on one computer used to reach your others only when they next started up. Now the app checks again whenever you come back to it, and every few minutes, so music added on your laptop is ready on your desktop by the time you sit down.'
+      }
+    ]
+  },
+  {
     version: '0.25.1',
     title: 'Tidier scenes',
     intro: 'A small one: scenes get out of the way of your writing.',

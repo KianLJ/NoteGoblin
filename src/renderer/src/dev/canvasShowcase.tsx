@@ -342,7 +342,7 @@ function CuesShot(): JSX.Element {
     }
   ]
   return (
-    <div style={{ height: '100vh', display: 'flex', position: 'relative' }}>
+    <div className="gb-dm-workspace" style={{ height: '100vh', display: 'flex', position: 'relative' }}>
       <SessionPresenter api={api} notes={notes} hostedSessionId={null} onStep={() => {}} onLoadEncounter={() => {}} />
       <Canvas mode="dm" layout={layout} setLayout={setLayout} items={items} toolIcons={TOOL_ICONS} hiddenTools={['codex', 'timer']} nav={nav} />
     </div>

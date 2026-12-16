@@ -261,6 +261,47 @@ export const Canvas = forwardRef<CanvasHandle, CanvasProps>(function Canvas({ mo
     return { d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), m: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } }
   }
 
+  // Two fingers over a box (a tool zoomed in to fill the screen, say) still pinch and pan the canvas, so there's
+  // always a way back out. Fingers that start on the bare canvas are the pointer handlers' (above and below).
+  useEffect(() => {
+    const el = viewportRef.current
+    if (!el || phone) return
+    let g: { d0: number; m0: { x: number; y: number }; start: Viewport } | null = null
+    const frame = (t: TouchList): { d: number; m: { x: number; y: number } } => {
+      const a = localPoint(t[0].clientX, t[0].clientY)
+      const b = localPoint(t[1].clientX, t[1].clientY)
+      return { d: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)), m: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } }
+    }
+    const start = (e: TouchEvent): void => {
+      if (e.touches.length !== 2 || pinch.current || touches.current.size > 0) return
+      const { d, m } = frame(e.touches)
+      g = { d0: d, m0: m, start: vpRef.current }
+    }
+    const move = (e: TouchEvent): void => {
+      if (!g || e.touches.length < 2) return
+      // The box underneath doesn't scroll or zoom itself meanwhile.
+      e.preventDefault()
+      e.stopPropagation()
+      const { d, m } = frame(e.touches)
+      const zoomed = zoomAt(g.start, g.start.zoom * (d / g.d0), g.m0.x, g.m0.y)
+      setVp({ ...zoomed, x: zoomed.x + m.x - g.m0.x, y: zoomed.y + m.y - g.m0.y })
+    }
+    const end = (e: TouchEvent): void => {
+      if (e.touches.length < 2) g = null
+    }
+    el.addEventListener('touchstart', start, { capture: true, passive: true })
+    el.addEventListener('touchmove', move, { capture: true, passive: false })
+    el.addEventListener('touchend', end, { capture: true })
+    el.addEventListener('touchcancel', end, { capture: true })
+    return () => {
+      el.removeEventListener('touchstart', start, { capture: true })
+      el.removeEventListener('touchmove', move, { capture: true })
+      el.removeEventListener('touchend', end, { capture: true })
+      el.removeEventListener('touchcancel', end, { capture: true })
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phone])
+
   function onPointerDown(e: React.PointerEvent<HTMLDivElement>): void {
     const target = e.target as Element
     const onBackground = !target.closest('[data-canvas-node]')
@@ -581,6 +622,14 @@ export const Canvas = forwardRef<CanvasHandle, CanvasProps>(function Canvas({ mo
     setVp(fitViewport(rendered.filter((r) => !r.node!.pinned).map((r) => r.node!), size.w, size.h - 56))
   }
 
+  /** Zooms to fit one box; already fitted to it, back out to everything. */
+  function toggleFit(node: CanvasNodeGeom): void {
+    const fitted = fitViewport([node], size.w, size.h - 56)
+    const v = vpRef.current
+    if (Math.abs(v.zoom - fitted.zoom) < 0.02 && Math.abs(v.x - fitted.x) < 8 && Math.abs(v.y - fitted.y) < 8) fitAll()
+    else setVp(fitted)
+  }
+
   // The top-left bars (the campaign's name, a collection's or session's crumbs): where they end, in the canvas's own pixels.
   const [barArea, setBarArea] = useState<{ right: number; bottom: number } | null>(null)
   useLayoutEffect(() => {
@@ -667,6 +716,7 @@ export const Canvas = forwardRef<CanvasHandle, CanvasProps>(function Canvas({ mo
         pinned={node!.pinned}
         onTogglePin={() => setLayout((l) => setPinned(l, item.id, !node!.pinned, vpRef.current))}
         minimized={isTile || !!node!.minimized}
+        onFitToggle={node!.pinned || isTile ? undefined : () => toggleFit(node!)}
         onToggleMinimize={
           isCollection ? () => nav?.enter(item.id.slice(COLLECTION_PREFIX.length)) : item.tileOpen ?? (() => setLayout((l) => setMinimized(l, item.id, !node!.minimized, item.miniSize)))
         }

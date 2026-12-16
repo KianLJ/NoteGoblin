@@ -7,6 +7,16 @@ export interface ChangelogEntry {
 /** Newest first. Add a new entry here whenever package.json's version is bumped — VersionBadge/Changelog render straight from this list, so a future release just means a new entry at the top. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.25.2',
+    title: 'Easier on touch, and music that follows you',
+    highlights: [
+      'On a tablet, two fingers zoom and pan the canvas wherever they land, even over a box, so a tool zoomed in to fill the screen never traps you',
+      'Double-tap a box’s title bar on a touch screen to zoom to fit it; double-tap again to see everything',
+      'On a phone, the presenter sits above the scene instead of covering its top, with its music in one row you can scroll',
+      'Music and sounds you add on one computer now turn up on your others while they’re open: the app checks again when you come back to it, and every few minutes'
+    ]
+  },
+  {
     version: '0.25.1',
     title: 'Tidier scenes',
     highlights: [

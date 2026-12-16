@@ -633,7 +633,7 @@ export function CampaignWorkspace({
   }
 
   return (
-    <div ref={rootRef} style={{ position: 'relative', display: 'flex', flex: 1, minHeight: 0 }}>
+    <div ref={rootRef} className="gb-dm-workspace" style={{ position: 'relative', display: 'flex', flex: 1, minHeight: 0 }}>
       {linkRename.dialog}
       <QuickSearch
         open={searchOpen}

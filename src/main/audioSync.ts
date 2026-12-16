@@ -13,7 +13,8 @@ import { getRelaySession } from './relayState'
  *
  * A sync reads the account's library list, downloads anything this computer doesn't have, drops anything that
  * was synced before but has since been removed elsewhere, uploads anything new here, deletes from the account
- * anything removed here, then writes the list back. It runs on sign-in and a moment after any change.
+ * anything removed here, then writes the list back. It runs on sign-in, a moment after any change here, when
+ * the window is brought back (at most once a minute) and every five minutes.
  */
 
 /** The renderer's part of the library: your moods and categories (audioGroups.ts) and names (audioNames.ts). */
@@ -80,6 +81,16 @@ export function initAudioSync(dir: string, win: BrowserWindow, onSessionStarted:
   userDataDir = dir
   window = win
   onSessionStarted(() => scheduleAudioSync(0))
+  // Music added on another device turns up here too: looked for again when you come back to the window (at most
+  // once a minute), and every few minutes while the app is open.
+  let lastLook = Date.now()
+  const lookAgain = (minGapMs: number): void => {
+    if (Date.now() - lastLook < minGapMs) return
+    lastLook = Date.now()
+    scheduleAudioSync(0)
+  }
+  win.on('focus', () => lookAgain(60_000))
+  setInterval(() => lookAgain(0), 5 * 60_000)
 }
 
 /** A song was removed here: once it's synced, it's removed from the account (and so every other device) too. */

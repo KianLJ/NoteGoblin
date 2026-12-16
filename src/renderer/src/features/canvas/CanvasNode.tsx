@@ -52,6 +52,8 @@ export interface CanvasNodeProps {
   /** Shown under the title bar while minimized, instead of the plain tile (a tool's own small view). */
   mini?: ReactNode
   onToggleMinimize?: () => void
+  /** A double tap on the title bar (touch screens): zoom the canvas to fit this box, or back out to everything. */
+  onFitToggle?: () => void
   /** The smallest size its contents can be shown at; below it the box asks to be made bigger. */
   minContent?: { w: number; h: number }
   /** Extra classes on the box (a sticky note's paper). */
@@ -112,6 +114,7 @@ export function CanvasNode({
   minimized,
   mini,
   onToggleMinimize,
+  onFitToggle,
   minContent,
   className: extraClass,
   tileOpenTitle,
@@ -125,6 +128,8 @@ export function CanvasNode({
 }: CanvasNodeProps): JSX.Element {
   const [live, setLive] = useState<Rect | null>(null)
   const drag = useRef<{ edge: Edge | null; sx: number; sy: number; start: Rect; scale: number; pointerId: number } | null>(null)
+  const lastTap = useRef(0)
+  const fitTapped = useRef(false)
   const shown = live ?? rect
   const tooSmall = !minimized && !!minContent && (shown.w < minContent.w || shown.h - BAR_H < minContent.h)
 
@@ -233,7 +238,26 @@ export function CanvasNode({
           <span className="gb-canvas-node-tile-title">{title}</span>
         </div>
       ) : (
-        <header className="gb-canvas-node-bar" onPointerDown={(e) => begin(e, null)} onDoubleClick={onToggleMinimize} {...dragHandlers}>
+        <header
+          className="gb-canvas-node-bar"
+          onPointerDown={(e) => begin(e, null)}
+          onDoubleClick={() => {
+            // A finger's double tap fits the box instead (below); the mouse's double click still minimizes.
+            if (fitTapped.current) fitTapped.current = false
+            else onToggleMinimize?.()
+          }}
+          {...dragHandlers}
+          onPointerUp={(e) => {
+            end(e)
+            if (e.pointerType !== 'touch' || !onFitToggle) return
+            const now = Date.now()
+            if (now - lastTap.current < 350) {
+              lastTap.current = 0
+              fitTapped.current = true
+              onFitToggle()
+            } else lastTap.current = now
+          }}
+        >
           {icon && <span className="gb-canvas-node-icon">{icon}</span>}
           <span className="gb-canvas-node-title">{title}</span>
           {controls}
