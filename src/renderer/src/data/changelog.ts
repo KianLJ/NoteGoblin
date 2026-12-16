@@ -7,6 +7,14 @@ export interface ChangelogEntry {
 /** Newest first. Add a new entry here whenever package.json's version is bumped — VersionBadge/Changelog render straight from this list, so a future release just means a new entry at the top. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.25.1',
+    title: 'Tidier scenes',
+    highlights: [
+      'A scene’s setup (its encounters, music and who can read it) is a small panel now, one line per encounter or song, and it folds away to a single line that says what’s set. Folded or open, every scene remembers your choice',
+      'Homebrew species from your content packs show in the NPC editor and in the Codex’s NPC filter'
+    ]
+  },
+  {
     version: '0.25.0',
     title: 'Fights that run themselves',
     highlights: [

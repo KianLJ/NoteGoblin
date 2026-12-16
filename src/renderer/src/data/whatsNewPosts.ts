@@ -53,6 +53,21 @@ export interface WhatsNewPost {
 /** Newest first. Each version's post shows once you're running that version (it needs a CHANGELOG entry too). */
 export const WHATS_NEW_POSTS: WhatsNewPost[] = [
   {
+    version: '0.25.1',
+    title: 'Tidier scenes',
+    intro: 'A small one: scenes get out of the way of your writing.',
+    sections: [
+      {
+        heading: 'Scene setup, folded away',
+        body: 'The top of every scene used to be three tall columns of cards. Now it’s one small Scene setup panel: a line for each encounter (who’s in it and its XP) and each song (its mood, track and a button to listen), with who can read the scene underneath. Click its heading and it folds away to a single line saying what’s set, so the scene’s words come first. Your choice holds for every scene.'
+      },
+      {
+        heading: 'Your species for your NPCs',
+        body: 'Homebrew species from your content packs now show in the NPC editor and in the Codex’s species filter for NPCs, beside the built-in ones.'
+      }
+    ]
+  },
+  {
     version: '0.25.0',
     title: 'Fights that run themselves',
     intro: 'Less bookkeeping in a fight, loot when it’s over, NPCs you can keep in your head, and a record of every session.',

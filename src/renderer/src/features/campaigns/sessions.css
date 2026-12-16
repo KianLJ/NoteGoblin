@@ -800,3 +800,214 @@
   padding: 3px 8px;
   font-size: 12px;
 }
+
+/* A scene's setup, at the top of its note: one small panel that folds away to a single line. */
+.sc {
+  margin-bottom: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  font-size: 12px;
+}
+.sc-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
+  min-width: 0;
+  padding: 5px 10px;
+  border: none;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.sc-head:hover {
+  color: var(--text-primary);
+}
+.sc-chevron {
+  display: inline-grid;
+  transition: transform 140ms ease;
+}
+.sc--open .sc-chevron {
+  transform: rotate(90deg);
+}
+.sc-title {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.sc-summary {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+}
+.sc-body {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  gap: 4px 14px;
+  padding: 2px 10px 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+.sc-group {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 0;
+  padding-top: 6px;
+}
+.sc-group-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 20px;
+}
+.sc-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+.sc-label--fight svg {
+  color: var(--blood-500);
+}
+.sc-label--music svg {
+  color: var(--moss-500);
+}
+.sc-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  min-height: 24px;
+}
+.sc-row--wrap {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.sc-name {
+  flex-shrink: 0;
+  max-width: 50%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+.sc-detail {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+.sc-group-head .sc-detail {
+  flex: initial;
+  text-align: right;
+}
+.sc-select {
+  flex: 1;
+  min-width: 0;
+  padding: 2px 4px;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-raised);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12px;
+}
+.sc-icon {
+  display: inline-grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+/* A row's buttons sit at its right edge, even when there's no detail to push them there. */
+.sc-row > .sc-icon:first-of-type {
+  margin-left: auto;
+}
+.sc-icon:hover {
+  background: var(--bg-surface-raised);
+  color: var(--text-primary);
+}
+.sc-add {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  align-self: flex-start;
+  padding: 2px 6px;
+  border-radius: 6px;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.sc-add:hover {
+  background: var(--bg-surface-raised);
+  color: var(--text-primary);
+}
+.sc-add--off {
+  opacity: 0.6;
+  cursor: default;
+}
+/* The add picker is the whole "Add …" line, invisible: clicking it opens the list. */
+.sc-add select {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: inherit;
+}
+.sc-seg {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 999px;
+  background: var(--bg-sunken);
+}
+.sc-seg button {
+  padding: 2px 9px;
+  border: none;
+  border-radius: 999px;
+  background: none;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.sc-seg button.on {
+  background: var(--accent);
+  color: var(--text-on-accent);
+}
+.sc-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.sc .sc-label-input {
+  flex: 1;
+  height: 24px;
+  min-width: 140px;
+  padding: 2px 6px;
+  font-size: 12px;
+}
