@@ -170,7 +170,8 @@ async function syncOnce(): Promise<void> {
   // On the account but not here: downloaded. Renamed or moved elsewhere: follows.
   const put: Array<CustomMusicTrack & { groupId: string }> = []
   for (const t of remoteTracks) {
-    const mine = local.find((l) => l.id === t.id)
+    // Listed here but its file is gone (moved, deleted, or a path from another computer): fetched again like a new one.
+    const mine = local.find((l) => l.id === t.id && existsSync(l.path))
     if (mine) {
       if (mine.synced && (mine.title !== t.title || mine.groupId !== t.groupId)) put.push({ ...mine, title: t.title, groupId: t.groupId })
       continue

@@ -7,6 +7,13 @@ export interface ChangelogEntry {
 /** Newest first. Add a new entry here whenever package.json's version is bumped — VersionBadge/Changelog render straight from this list, so a future release just means a new entry at the top. */
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    version: '0.25.3',
+    title: 'Your music, actually playing',
+    highlights: [
+      'Fixed music and sounds you added on another computer showing in the list but playing silently: if a song’s file isn’t on this computer, it’s downloaded from your account again'
+    ]
+  },
+  {
     version: '0.25.2',
     title: 'Easier on touch, and music that follows you',
     highlights: [

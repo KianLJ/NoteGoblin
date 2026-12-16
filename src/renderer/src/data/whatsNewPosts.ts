@@ -53,6 +53,17 @@ export interface WhatsNewPost {
 /** Newest first. Each version's post shows once you're running that version (it needs a CHANGELOG entry too). */
 export const WHATS_NEW_POSTS: WhatsNewPost[] = [
   {
+    version: '0.25.3',
+    title: 'Your music, actually playing',
+    intro: 'A fix for music added on another computer.',
+    sections: [
+      {
+        heading: 'No more silent songs',
+        body: 'Songs and sounds you added on one computer could show up on another, in the right moods, and say they were playing while making no sound: the song was listed, but its file had never reached that computer. Now any song whose file is missing is downloaded from your account again, so it plays. The first time, it may take a minute while your songs come down.'
+      }
+    ]
+  },
+  {
     version: '0.25.2',
     title: 'Easier on touch, and music that follows you',
     intro: 'A few fixes for tablets, phones and anyone with more than one computer.',
